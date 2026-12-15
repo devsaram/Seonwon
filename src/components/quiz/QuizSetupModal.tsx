@@ -2,7 +2,7 @@
 
 import { GraduationCap, Play, X } from 'lucide-react';
 import React, { useState } from 'react';
-import { cn } from '@/lib/utils';
+import { cn, formatYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type {
   QuizInputMode,
@@ -155,7 +155,7 @@ export function QuizSetupModal() {
                 {data.events.map((ev) => (
                   <option key={ev.event_id} value={ev.event_id}>
                     #{ev.event_name}
-                    {ev.event_year ? ` (${ev.event_year})` : ''}
+                    {ev.event_year !== undefined ? ` (${formatYear(ev.event_year)})` : ''}
                   </option>
                 ))}
               </select>

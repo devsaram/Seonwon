@@ -2,7 +2,7 @@
 
 import { Crown, Pause, Play, RotateCcw } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { isPersonAliveOrReigning } from '@/lib/utils';
+import { formatYear, isPersonAliveOrReigning } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 
 export function TimelineBar() {
@@ -86,7 +86,7 @@ export function TimelineBar() {
         </button>
 
         <span className="text-xs font-bold text-[var(--text-primary)] w-24 tabular-nums">
-          {timelineYear !== null ? `${timelineYear}년` : '전체 시대'}
+          {timelineYear !== null ? `${formatYear(timelineYear)}년` : '전체 시대'}
         </span>
       </div>
 
@@ -128,7 +128,7 @@ export function TimelineBar() {
           </>
         ) : (
           <span className="text-[11px] text-[var(--text-secondary)]">
-            슬라이더를 움직여 연도별 생존·재위 인물을 강조하세요 ({minYear} ~ {maxYear})
+            슬라이더를 움직여 연도별 생존·재위 인물을 강조하세요 ({formatYear(minYear)} ~ {formatYear(maxYear)})
           </span>
         )}
       </div>

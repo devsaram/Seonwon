@@ -13,18 +13,25 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export function formatYear(year: number): string {
+  if (year < 0) {
+    return `BC ${Math.abs(year)}`;
+  }
+  return `${year}`;
+}
+
 export function formatLifespan(person: Person): string {
   if (person.date_display && person.date_display.trim().length > 0) {
     return person.date_display;
   }
   if (person.birth_year !== undefined && person.death_year !== undefined) {
-    return `${person.birth_year} ~ ${person.death_year}`;
+    return `${formatYear(person.birth_year)} ~ ${formatYear(person.death_year)}`;
   }
   if (person.birth_year !== undefined) {
-    return `${person.birth_year} ~ ?`;
+    return `${formatYear(person.birth_year)} ~ ?`;
   }
   if (person.death_year !== undefined) {
-    return `? ~ ${person.death_year}`;
+    return `? ~ ${formatYear(person.death_year)}`;
   }
   return '생몰년 미상';
 }
@@ -33,10 +40,10 @@ export function formatReignYears(reign?: Reign): string {
   if (!reign) return '';
   if (reign.status === 'POSTHUMOUS') return '추존';
   if (reign.start_year !== undefined && reign.end_year !== undefined) {
-    return `${reign.start_year} ~ ${reign.end_year}`;
+    return `${formatYear(reign.start_year)} ~ ${formatYear(reign.end_year)}`;
   }
   if (reign.start_year !== undefined) {
-    return `${reign.start_year} ~`;
+    return `${formatYear(reign.start_year)} ~`;
   }
   return '';
 }

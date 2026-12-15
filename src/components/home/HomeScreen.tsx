@@ -25,6 +25,7 @@ import {
   createJoseonFullTemplate,
 } from '@/data/joseonTemplate';
 import { importTreeFromFile, SeonwonValidationError } from '@/lib/storage';
+import { formatYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type { SeonwonTreeData } from '@/types/seonwon';
 
@@ -112,8 +113,8 @@ function getTreeYearRangeLabel(data: SeonwonTreeData): string | null {
     }
   }
   if (!Number.isFinite(minYear) || !Number.isFinite(maxYear)) return null;
-  if (minYear === maxYear) return `${minYear}년`;
-  return `${minYear} ~ ${maxYear}`;
+  if (minYear === maxYear) return `${formatYear(minYear)}년`;
+  return `${formatYear(minYear)} ~ ${formatYear(maxYear)}`;
 }
 
 function formatUpdatedAt(iso?: string): string {

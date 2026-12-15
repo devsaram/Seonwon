@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useState } from 'react';
+import { formatYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type {
   LegitimacyType,
@@ -651,7 +652,7 @@ export function RightInspector() {
                 className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)]/12 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-primary)]"
               >
                 #{ev.event_name}
-                {ev.event_year ? ` (${ev.event_year})` : ''}
+                {ev.event_year !== undefined ? ` (${formatYear(ev.event_year)})` : ''}
                 <button
                   type="button"
                   onClick={() =>
@@ -684,7 +685,7 @@ export function RightInspector() {
               {unlinkedEvents.map((ev) => (
                 <option key={ev.event_id} value={ev.event_id}>
                   #{ev.event_name}
-                  {ev.event_year ? ` (${ev.event_year})` : ''}
+                  {ev.event_year !== undefined ? ` (${formatYear(ev.event_year)})` : ''}
                 </option>
               ))}
             </select>
