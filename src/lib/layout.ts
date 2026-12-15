@@ -49,58 +49,127 @@ export function computeGenealogyLayout(
       !u.is_collapsed,
   );
 
-  // Assign non-monarch spouses to their primary partner's cluster
-  const attachedToPrimary = new Map<string, string>(); // spouseId -> primaryId
-  const primarySpouses = new Map<string, { spouse: Person; union: Union }[]>();
+  // Group ALL married partners (including external persons, other branches, or dual monarchs)
+  // into unified horizontal family clusters using Union-Find so married partners ALWAYS share
+  // the exact same horizontal row (Y centerline).
+  const parentUF = new Map<string, string>();
+  const findRoot = (id: string): string => {
+    let cur = id;
+    while (parentUF.has(cur) && parentUF.get(cur) !== cur) {
+      cur = parentUF.get(cur)!;
+    }
+    let walk = id;
+    while (parentUF.has(walk) && parentUF.get(walk) !== cur) {
+      const next = parentUF.get(walk)!;
+      parentUF.set(walk, cur);
+      walk = next;
+    }
+    return cur;
+  };
+  const unionUF = (aId: string, bId: string) => {
+    const ra = findRoot(aId);
+    const rb = findRoot(bId);
+    if (ra !== rb) parentUF.set(rb, ra);
+  };
+
+  for (const p of persons) {
+    parentUF.set(p.person_id, p.person_id);
+  }
 
   const sortedUnions = [...visibleUnions].sort(
     (a, b) => a.order_index - b.order_index,
   );
-
+  const unionsByPerson = new Map<string, Union[]>();
   for (const union of sortedUnions) {
-    const a = personMap.get(union.partner_a_id);
-    const b = personMap.get(union.partner_b_id);
-    if (!a || !b) continue;
-
-    let primary = a;
-    let secondary = b;
-    if (b.role_type === 'MONARCH' && a.role_type !== 'MONARCH') {
-      primary = b;
-      secondary = a;
-    }
-
-    if (
-      secondary.role_type !== 'MONARCH' &&
-      !attachedToPrimary.has(secondary.person_id) &&
-      !primarySpouses.has(secondary.person_id)
-    ) {
-      attachedToPrimary.set(secondary.person_id, primary.person_id);
-      const list = primarySpouses.get(primary.person_id) ?? [];
-      list.push({ spouse: secondary, union });
-      primarySpouses.set(primary.person_id, list);
-    }
+    unionUF(union.partner_a_id, union.partner_b_id);
+    const listA = unionsByPerson.get(union.partner_a_id) ?? [];
+    listA.push(union);
+    unionsByPerson.set(union.partner_a_id, listA);
+    const listB = unionsByPerson.get(union.partner_b_id) ?? [];
+    listB.push(union);
+    unionsByPerson.set(union.partner_b_id, listB);
   }
 
-  // Map every visible person to a cluster ID
+  // Group persons by connected union component
+  const componentMap = new Map<string, Person[]>();
+  for (const person of persons) {
+    const root = findRoot(person.person_id);
+    const list = componentMap.get(root) ?? [];
+    list.push(person);
+    componentMap.set(root, list);
+  }
+
+  const reignOrderByPerson = new Map<string, number>();
+  for (const r of data.reigns) {
+    if (r.dynasty_order !== undefined) {
+      reignOrderByPerson.set(r.person_id, r.dynasty_order);
+    }
+  }
+  const hasBiologicalParent = new Set(
+    data.parentages
+      .filter((pa) => pa.relation_type === 'BIOLOGICAL' && personMap.has(pa.parent_id))
+      .map((pa) => pa.child_id),
+  );
+
+  // Order members within each union component left-to-right starting from the primary head
   const personToCluster = new Map<string, string>();
   const clusterMembers = new Map<string, Person[]>();
 
-  for (const person of persons) {
-    if (attachedToPrimary.has(person.person_id)) {
-      const primaryId = attachedToPrimary.get(person.person_id)!;
-      personToCluster.set(person.person_id, primaryId);
+  for (const membersRaw of componentMap.values()) {
+    if (membersRaw.length === 1) {
+      const only = membersRaw[0];
+      personToCluster.set(only.person_id, only.person_id);
+      clusterMembers.set(only.person_id, [only]);
       continue;
     }
 
-    const spouses = (primarySpouses.get(person.person_id) ?? []).map(
-      (item) => item.spouse,
-    );
-    const members = [person, ...spouses];
-    personToCluster.set(person.person_id, person.person_id);
-    for (const s of spouses) {
-      personToCluster.set(s.person_id, person.person_id);
+    // Pick cluster head: MONARCH (lowest dynasty_order) > most unions > has parent in tree > partner_a
+    const head = [...membersRaw].sort((a, b) => {
+      const aMonarch = a.role_type === 'MONARCH' ? 0 : 1;
+      const bMonarch = b.role_type === 'MONARCH' ? 0 : 1;
+      if (aMonarch !== bMonarch) return aMonarch - bMonarch;
+
+      const aOrder = reignOrderByPerson.get(a.person_id) ?? 9999;
+      const bOrder = reignOrderByPerson.get(b.person_id) ?? 9999;
+      if (aOrder !== bOrder) return aOrder - bOrder;
+
+      const aUnions = unionsByPerson.get(a.person_id)?.length ?? 0;
+      const bUnions = unionsByPerson.get(b.person_id)?.length ?? 0;
+      if (aUnions !== bUnions) return bUnions - aUnions;
+
+      const aHasP = hasBiologicalParent.has(a.person_id) ? 0 : 1;
+      const bHasP = hasBiologicalParent.has(b.person_id) ? 0 : 1;
+      return aHasP - bHasP;
+    })[0];
+
+    // BFS from head sorted by union.order_index so spouses line up left-to-right in marriage order
+    const ordered: Person[] = [];
+    const visited = new Set<string>([head.person_id]);
+    const queue: Person[] = [head];
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      ordered.push(current);
+      const links = [...(unionsByPerson.get(current.person_id) ?? [])].sort(
+        (a, b) => a.order_index - b.order_index,
+      );
+      for (const u of links) {
+        const otherId =
+          u.partner_a_id === current.person_id ? u.partner_b_id : u.partner_a_id;
+        if (!visited.has(otherId)) {
+          const other = personMap.get(otherId);
+          if (other) {
+            visited.add(otherId);
+            queue.push(other);
+          }
+        }
+      }
     }
-    clusterMembers.set(person.person_id, members);
+
+    for (const m of ordered) {
+      personToCluster.set(m.person_id, head.person_id);
+    }
+    clusterMembers.set(head.person_id, ordered);
   }
 
   // Build Dagre graph over clusters
@@ -217,6 +286,41 @@ export function computeGenealogyLayout(
 
   dagre.layout(g);
 
+  // Build parent & child cluster X lookups so we can optimize left-to-right ordering
+  // inside each marriage cluster (minimizing edge crossings and overhead spouse arches;
+  // male/primary does NOT have to sit on the left!).
+  const clusterCenterX = new Map<string, number>();
+  for (const clusterId of clusterMeta.keys()) {
+    const pos = g.node(clusterId);
+    if (pos) clusterCenterX.set(clusterId, pos.x);
+  }
+
+  const getMemberBarycenterX = (
+    memberId: string,
+    ownClusterId: string,
+    memberUnionIds: Set<string>,
+  ): number | null => {
+    const xs: number[] = [];
+    for (const pa of data.parentages) {
+      if (pa.child_id === memberId) {
+        const pc = personToCluster.get(pa.parent_id);
+        if (pc && pc !== ownClusterId && clusterCenterX.has(pc)) {
+          xs.push(clusterCenterX.get(pc)!);
+        }
+      } else if (
+        pa.parent_id === memberId ||
+        (pa.union_id && memberUnionIds.has(pa.union_id))
+      ) {
+        const cc = personToCluster.get(pa.child_id);
+        if (cc && cc !== ownClusterId && clusterCenterX.has(cc)) {
+          xs.push(clusterCenterX.get(cc)!);
+        }
+      }
+    }
+    if (xs.length === 0) return null;
+    return xs.reduce((a, b) => a + b, 0) / xs.length;
+  };
+
   // Unpack cluster center positions: store exact vertical centerY (used with React Flow origin [0, 0.5])
   // so every node on the same horizontal rank is perfectly vertically center-aligned regardless of height.
   const result: Record<string, { x: number; y: number }> = {};
@@ -225,10 +329,53 @@ export function computeGenealogyLayout(
     const nodePos = g.node(clusterId);
     if (!nodePos) continue;
 
+    let orderedMembers = meta.members;
+
+    if (orderedMembers.length === 2) {
+      // 2-person marriage: pick [A, B] vs [B, A] to minimize parent/child horizontal crossings
+      const [a, b] = orderedMembers;
+      const aBary = getMemberBarycenterX(a.person_id, clusterId, new Set());
+      const bBary = getMemberBarycenterX(b.person_id, clusterId, new Set());
+      if (aBary !== null && bBary !== null && bBary < aBary) {
+        orderedMembers = [b, a];
+      } else if (aBary === null && bBary !== null && bBary < nodePos.x) {
+        orderedMembers = [b, a];
+      } else if (bBary === null && aBary !== null && aBary > nodePos.x) {
+        orderedMembers = [b, a];
+      }
+    } else if (orderedMembers.length >= 3) {
+      // Multi-spouse cluster (1 hub + k spouses): center the hub between spouses so up to 2 spouses
+      // connect directly with flat horizontal lines (0 overhead arches!), ordered by child/parent barycenter.
+      const hub = orderedMembers[0];
+      const spouses = orderedMembers.slice(1);
+      const scored = spouses.map((sp, origIdx) => {
+        const uIds = new Set(
+          (unionsByPerson.get(sp.person_id) ?? []).map((u) => u.union_id),
+        );
+        const bary = getMemberBarycenterX(sp.person_id, clusterId, uIds);
+        return { sp, bary, origIdx };
+      });
+
+      scored.sort((x, y) => {
+        if (x.bary !== null && y.bary !== null && x.bary !== y.bary) {
+          return x.bary - y.bary;
+        }
+        if (x.bary !== null && y.bary === null) return x.bary < nodePos.x ? -1 : 1;
+        if (x.bary === null && y.bary !== null) return y.bary < nodePos.x ? 1 : -1;
+        return x.origIdx - y.origIdx;
+      });
+
+      // Split into left side and right side of hub (putting 1 immediate spouse on left, 1 on right)
+      const leftCount = Math.floor(scored.length / 2);
+      const leftSide = scored.slice(0, leftCount).map((s) => s.sp);
+      const rightSide = scored.slice(leftCount).map((s) => s.sp);
+      orderedMembers = [...leftSide, hub, ...rightSide];
+    }
+
     let cursorX = nodePos.x - meta.width / 2;
     const centerY = Math.round(nodePos.y);
 
-    for (const member of meta.members) {
+    for (const member of orderedMembers) {
       const dims = getNodeDimensions(
         member,
         illegitimateChildIds.has(member.person_id),

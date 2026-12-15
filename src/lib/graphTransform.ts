@@ -223,16 +223,43 @@ export function transformTreeToFlow(
     }
   }
 
-  // 1. Union Junction Nodes & Half-Edges (King --(∞)-- Queen, with children dropping from (∞))
-  const visibleUnionsGrouped = new Map<
-    string,
-    {
-      union: (typeof data.unions)[number];
-      leftId: string;
-      rightId: string;
-      rightX: number;
-    }[]
-  >();
+  // 1. Union Junction Nodes & Half-Edges (supports spouses on BOTH left and right of a monarch!)
+  // A union is flat horizontal whenever no other visible person sits between the two partners on the same row.
+  const visiblePersonBoxes = [...visiblePersonIds].map((pid) => {
+    const p = personMap.get(pid)!;
+    const pos = getPos(pid);
+    const dims = getNodeDimensions(p, illegitimateChildren.has(pid));
+    return { id: pid, x1: pos.x, x2: pos.x + dims.width, y: pos.y };
+  });
+
+  const activeUnionNodeMap = new Map<string, string>(); // union_id -> unionNodeId
+  const singlePrimaryUnionByParent = new Map<string, string>(); // parentId -> unionNodeId
+  const archCountByAnchor = new Map<string, number>();
+
+  // Count visible PRIMARY unions per person for fallback single-primary anchoring
+  const primaryUnionsByPerson = new Map<string, string[]>();
+  for (const u of data.unions) {
+    if (
+      u.is_collapsed ||
+      !visiblePersonIds.has(u.partner_a_id) ||
+      !visiblePersonIds.has(u.partner_b_id)
+    ) {
+      continue;
+    }
+    if (u.union_type === 'PRIMARY') {
+      const listA = primaryUnionsByPerson.get(u.partner_a_id) ?? [];
+      listA.push(u.union_id);
+      primaryUnionsByPerson.set(u.partner_a_id, listA);
+      const listB = primaryUnionsByPerson.get(u.partner_b_id) ?? [];
+      listB.push(u.union_id);
+      primaryUnionsByPerson.set(u.partner_b_id, listB);
+    }
+  }
+  for (const [pid, uIds] of primaryUnionsByPerson.entries()) {
+    if (uIds.length === 1) {
+      singlePrimaryUnionByParent.set(pid, `union_node_${uIds[0]}`);
+    }
+  }
 
   for (const u of data.unions) {
     if (
@@ -242,104 +269,118 @@ export function transformTreeToFlow(
     ) {
       continue;
     }
+    const pA = personMap.get(u.partner_a_id)!;
+    const pB = personMap.get(u.partner_b_id)!;
     const posA = getPos(u.partner_a_id);
     const posB = getPos(u.partner_b_id);
+
     const leftId = posA.x <= posB.x ? u.partner_a_id : u.partner_b_id;
     const rightId = leftId === u.partner_a_id ? u.partner_b_id : u.partner_a_id;
-    const rightX = Math.max(posA.x, posB.x);
+    const leftPerson = personMap.get(leftId)!;
+    const leftPos = getPos(leftId);
+    const rightPos = getPos(rightId);
+    const leftDims = getNodeDimensions(
+      leftPerson,
+      illegitimateChildren.has(leftId),
+    );
 
-    const group = visibleUnionsGrouped.get(leftId) ?? [];
-    group.push({ union: u, leftId, rightId, rightX });
-    visibleUnionsGrouped.set(leftId, group);
-  }
+    // Determine primary partner (monarch / partner_a) for quick-add child anchoring
+    const primaryId =
+      pB.role_type === 'MONARCH' && pA.role_type !== 'MONARCH'
+        ? u.partner_b_id
+        : u.partner_a_id;
+    const secondaryId =
+      primaryId === u.partner_a_id ? u.partner_b_id : u.partner_a_id;
 
-  const activeUnionNodeMap = new Map<string, string>(); // union_id -> unionNodeId
-  const singlePrimaryUnionByParent = new Map<string, string>(); // parentId -> unionNodeId (if exactly 1 visible PRIMARY union)
+    // Check geometrically if any other visible person card sits between leftId and rightId on this row
+    const gapStart = leftPos.x + leftDims.width;
+    const gapEnd = rightPos.x;
+    const rowY = (leftPos.y + rightPos.y) / 2;
+    const hasInterveningNode = visiblePersonBoxes.some(
+      (box) =>
+        box.id !== leftId &&
+        box.id !== rightId &&
+        Math.abs(box.y - rowY) < 60 &&
+        box.x2 > gapStart + 4 &&
+        box.x1 < gapEnd - 4,
+    );
 
-  for (const [primaryId, group] of visibleUnionsGrouped.entries()) {
-    group.sort((a, b) => a.rightX - b.rightX);
-
-    const primaryUnions = group.filter((g) => g.union.union_type === 'PRIMARY');
-    if (primaryUnions.length === 1) {
-      singlePrimaryUnionByParent.set(
-        primaryId,
-        `union_node_${primaryUnions[0].union.union_id}`,
-      );
+    const isArched = hasInterveningNode;
+    let archIndex = 0;
+    if (isArched) {
+      const nextArch = (archCountByAnchor.get(primaryId) ?? 0) + 1;
+      archCountByAnchor.set(primaryId, nextArch);
+      archIndex = nextArch;
     }
 
-    group.forEach(({ union: u, leftId, rightId }, idx) => {
-      const leftPerson = personMap.get(leftId)!;
-      const leftPos = getPos(leftId);
-      const rightPos = getPos(rightId);
-      const leftDims = getNodeDimensions(
-        leftPerson,
-        illegitimateChildren.has(leftId),
-      );
+    const unionNodeId = `union_node_${u.union_id}`;
+    activeUnionNodeMap.set(u.union_id, unionNodeId);
 
-      const unionNodeId = `union_node_${u.union_id}`;
-      activeUnionNodeMap.set(u.union_id, unionNodeId);
+    const primaryIsOnLeft = primaryId === leftId;
+    let unionX: number;
+    let unionY: number;
 
-      const isArched = idx > 0;
-      const unionX = isArched
-        ? Math.round(rightPos.x - 32 - UNION_NODE_SIZE / 2)
-        : Math.round(
-            (leftPos.x + leftDims.width + rightPos.x) / 2 -
-              UNION_NODE_SIZE / 2,
-          );
-      // With origin [0, 0.5], pos.y IS the exact vertical centerline of both cards
-      const unionY = isArched
-        ? rightPos.y
-        : Math.round((leftPos.y + rightPos.y) / 2);
+    if (!isArched) {
+      unionX = Math.round((gapStart + gapEnd) / 2 - UNION_NODE_SIZE / 2);
+      unionY = Math.round((leftPos.y + rightPos.y) / 2);
+    } else if (primaryIsOnLeft) {
+      // Spouse is further to the right: place UnionNode in the 64px corridor to the left of spouse
+      unionX = Math.round(rightPos.x - 32 - UNION_NODE_SIZE / 2);
+      unionY = rightPos.y;
+    } else {
+      // Spouse is further to the left: place UnionNode in the 64px corridor to the right of spouse
+      unionX = Math.round(gapStart + 32 - UNION_NODE_SIZE / 2);
+      unionY = leftPos.y;
+    }
 
-      const inLineage = lineageUnionIds.has(u.union_id);
-      const unionDimmed =
-        (lineage !== null &&
-          !inLineage &&
-          !(lineage.personIds.has(leftId) && lineage.personIds.has(rightId))) ||
-        opts.timelineYear !== null ||
-        eventLinkedPersons !== null;
+    const inLineage = lineageUnionIds.has(u.union_id);
+    const unionDimmed =
+      (lineage !== null &&
+        !inLineage &&
+        !(lineage.personIds.has(leftId) && lineage.personIds.has(rightId))) ||
+      opts.timelineYear !== null ||
+      eventLinkedPersons !== null;
 
-      nodes.push({
-        id: unionNodeId,
-        type: 'unionNode',
-        position: { x: unionX, y: unionY },
-        origin: [0, 0.5],
-        draggable: false,
-        selectable: opts.mode === 'editor',
-        data: {
-          unionId: u.union_id,
-          primaryPartnerId: leftId,
-          secondaryPartnerId: rightId,
-          unionType: u.union_type,
-          archIndex: idx,
-          label: u.union_type === 'DIVORCED' ? '폐위' : undefined,
-          isDimmed: unionDimmed,
-        },
-      });
+    nodes.push({
+      id: unionNodeId,
+      type: 'unionNode',
+      position: { x: unionX, y: unionY },
+      origin: [0, 0.5],
+      draggable: false,
+      selectable: opts.mode === 'editor',
+      data: {
+        unionId: u.union_id,
+        primaryPartnerId: primaryId,
+        secondaryPartnerId: secondaryId,
+        unionType: u.union_type,
+        archIndex,
+        label: u.union_type === 'DIVORCED' ? '폐위' : undefined,
+        isDimmed: unionDimmed,
+      },
+    });
 
-      const category =
-        u.union_type === 'SECONDARY' ? 'UNION_SECONDARY' : 'UNION_PRIMARY';
+    const category =
+      u.union_type === 'SECONDARY' ? 'UNION_SECONDARY' : 'UNION_PRIMARY';
 
-      // Left partner -> Union junction
+    if (!isArched) {
+      // Direct flat horizontal connection: leftId -> unionNode -> rightId
       edges.push({
         id: `edge_union_${u.union_id}_a`,
         source: leftId,
         target: unionNodeId,
-        sourceHandle: isArched ? 'top' : 'right',
-        targetHandle: isArched ? 'top' : 'left',
+        sourceHandle: 'right',
+        targetHandle: 'left',
         type: 'relationEdge',
         data: {
           category,
           sourceKind: 'union',
           sourceRecordId: u.union_id,
           unionType: u.union_type,
-          archIndex: idx,
+          archIndex: 0,
           isDimmed: unionDimmed,
           isHighlighted: inLineage,
         },
       });
-
-      // Union junction -> Right partner (Queen / Concubine)
       edges.push({
         id: `edge_union_${u.union_id}_b`,
         source: unionNodeId,
@@ -353,18 +394,83 @@ export function transformTreeToFlow(
           sourceRecordId: u.union_id,
           unionType: u.union_type,
           archIndex: 0,
-          isDimmed:
-            (lineage !== null &&
-              !(
-                lineage.personIds.has(leftId) &&
-                lineage.personIds.has(rightId)
-              )) ||
-            opts.timelineYear !== null ||
-            eventLinkedPersons !== null,
+          isDimmed: unionDimmed,
+          isHighlighted: inLineage,
+        },
+      });
+    } else if (primaryIsOnLeft) {
+      // Arched to the right: primary (top) -> unionNode (top), unionNode (right) -> rightId (left)
+      edges.push({
+        id: `edge_union_${u.union_id}_a`,
+        source: primaryId,
+        target: unionNodeId,
+        sourceHandle: 'top',
+        targetHandle: 'top',
+        type: 'relationEdge',
+        data: {
+          category,
+          sourceKind: 'union',
+          sourceRecordId: u.union_id,
+          unionType: u.union_type,
+          archIndex,
+          isDimmed: unionDimmed,
+          isHighlighted: inLineage,
+        },
+      });
+      edges.push({
+        id: `edge_union_${u.union_id}_b`,
+        source: unionNodeId,
+        target: rightId,
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        type: 'relationEdge',
+        data: {
+          category,
+          sourceKind: 'union',
+          sourceRecordId: u.union_id,
+          unionType: u.union_type,
+          archIndex: 0,
+          isDimmed: unionDimmed,
           isHighlighted: false,
         },
       });
-    });
+    } else {
+      // Arched to the left: primary (top) -> unionNode (top), leftId (right) -> unionNode (left)
+      edges.push({
+        id: `edge_union_${u.union_id}_a`,
+        source: primaryId,
+        target: unionNodeId,
+        sourceHandle: 'top',
+        targetHandle: 'top',
+        type: 'relationEdge',
+        data: {
+          category,
+          sourceKind: 'union',
+          sourceRecordId: u.union_id,
+          unionType: u.union_type,
+          archIndex,
+          isDimmed: unionDimmed,
+          isHighlighted: inLineage,
+        },
+      });
+      edges.push({
+        id: `edge_union_${u.union_id}_b`,
+        source: leftId,
+        target: unionNodeId,
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        type: 'relationEdge',
+        data: {
+          category,
+          sourceKind: 'union',
+          sourceRecordId: u.union_id,
+          unionType: u.union_type,
+          archIndex: 0,
+          isDimmed: unionDimmed,
+          isHighlighted: false,
+        },
+      });
+    }
   }
 
   // 2. Parentage vertical edges — originate from Union Junction (between King & Queen) when available,
