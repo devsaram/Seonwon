@@ -113,6 +113,11 @@ interface SeonwonState {
   addStandalonePerson: () => string;
 
   // Union & Parentage CRUD
+  connectExistingUnion: (
+    partnerAId: string,
+    partnerBId: string,
+    unionType?: Union['union_type'],
+  ) => string | null;
   toggleSpouseGroupCollapse: (personId: string) => void;
   updateUnion: (unionId: string, patch: Partial<Union>) => void;
   deleteUnion: (unionId: string) => void;
@@ -705,6 +710,68 @@ export const useSeonwonStore = create<SeonwonState>()(
           inlineEditPersonId: id,
         });
         return id;
+      },
+
+      connectExistingUnion: (partnerAId, partnerBId, unionType = 'PRIMARY') => {
+        if (!partnerAId || !partnerBId || partnerAId === partnerBId) {
+          return null;
+        }
+        const state = get();
+        const pA = state.data.persons.find((p) => p.person_id === partnerAId);
+        const pB = state.data.persons.find((p) => p.person_id === partnerBId);
+        if (!pA || !pB) return null;
+
+        // Avoid duplicate union between the exact same two persons
+        const existing = state.data.unions.find(
+          (u) =>
+            (u.partner_a_id === partnerAId && u.partner_b_id === partnerBId) ||
+            (u.partner_a_id === partnerBId && u.partner_b_id === partnerAId),
+        );
+        if (existing) {
+          if (existing.union_type !== unionType) {
+            get().updateUnion(existing.union_id, { union_type: unionType });
+          }
+          return existing.union_id;
+        }
+
+        // Prefer MONARCH as partner_a so layout clusters spouses consistently
+        const primaryId =
+          pB.role_type === 'MONARCH' && pA.role_type !== 'MONARCH'
+            ? partnerBId
+            : partnerAId;
+        const secondaryId = primaryId === partnerAId ? partnerBId : partnerAId;
+
+        const existingSpousesCount = state.data.unions.filter(
+          (u) => u.partner_a_id === primaryId || u.partner_b_id === primaryId,
+        ).length;
+
+        const unionId = generateId('u');
+        const nextData: SeonwonTreeData = touchData({
+          ...state.data,
+          unions: [
+            ...state.data.unions,
+            {
+              union_id: unionId,
+              partner_a_id: primaryId,
+              partner_b_id: secondaryId,
+              union_type: unionType,
+              order_index: existingSpousesCount + 1,
+              is_collapsed: false,
+            },
+          ],
+        });
+
+        const coords = computeGenealogyLayout(nextData);
+        const laidOut: SeonwonTreeData = {
+          ...nextData,
+          persons: nextData.persons.map((p) => {
+            const pos = coords[p.person_id];
+            return pos ? { ...p, pos_x: pos.x, pos_y: pos.y } : p;
+          }),
+        };
+
+        set({ data: laidOut });
+        return unionId;
       },
 
       toggleSpouseGroupCollapse: (personId) => {

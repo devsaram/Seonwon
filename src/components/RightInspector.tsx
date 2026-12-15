@@ -37,11 +37,15 @@ export function RightInspector() {
   const detachEventFromPerson = useSeonwonStore((s) => s.detachEventFromPerson);
   const updateUnion = useSeonwonStore((s) => s.updateUnion);
   const deleteUnion = useSeonwonStore((s) => s.deleteUnion);
+  const connectExistingUnion = useSeonwonStore((s) => s.connectExistingUnion);
   const updateParentage = useSeonwonStore((s) => s.updateParentage);
   const deleteParentage = useSeonwonStore((s) => s.deleteParentage);
 
   const [newEventName, setNewEventName] = useState('');
   const [newEventYear, setNewEventYear] = useState('');
+  const [existingSpouseId, setExistingSpouseId] = useState('');
+  const [existingUnionType, setExistingUnionType] =
+    useState<UnionType>('PRIMARY');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (mode === 'quiz') return null;
@@ -789,6 +793,14 @@ export function RightInspector() {
                         >
                           +자녀
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteUnion(u.union_id)}
+                          title="혼인 연결 해제"
+                          className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-[#8C2F39]/12 hover:text-[#8C2F39]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
                       </div>
                     </div>
                   );
@@ -798,6 +810,82 @@ export function RightInspector() {
                     연결된 배우자가 없습니다.
                   </p>
                 ) : null}
+
+                {/* Connect with an existing person node */}
+                {(() => {
+                  const linkedSpouseIds = new Set(
+                    personUnions.map((u) =>
+                      u.partner_a_id === person.person_id
+                        ? u.partner_b_id
+                        : u.partner_a_id,
+                    ),
+                  );
+                  const candidates = data.persons
+                    .filter(
+                      (p) =>
+                        p.person_id !== person.person_id &&
+                        !linkedSpouseIds.has(p.person_id),
+                    )
+                    .sort((a, b) =>
+                      a.name_title.localeCompare(b.name_title, 'ko-KR'),
+                    );
+
+                  if (candidates.length === 0) return null;
+
+                  return (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!existingSpouseId) return;
+                        connectExistingUnion(
+                          person.person_id,
+                          existingSpouseId,
+                          existingUnionType,
+                        );
+                        setExistingSpouseId('');
+                      }}
+                      className="space-y-1.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2"
+                    >
+                      <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                        기존 노드와 혼인 연결
+                      </div>
+                      <div className="flex gap-1.5">
+                        <select
+                          value={existingSpouseId}
+                          onChange={(e) => setExistingSpouseId(e.target.value)}
+                          className="min-w-0 flex-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] outline-none focus:border-[var(--accent-primary)]"
+                        >
+                          <option value="">기존 인물 선택...</option>
+                          {candidates.map((c) => (
+                            <option key={c.person_id} value={c.person_id}>
+                              {c.name_title}
+                              {c.name_given ? ` (${c.name_given})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={existingUnionType}
+                          onChange={(e) =>
+                            setExistingUnionType(e.target.value as UnionType)
+                          }
+                          className="w-16 shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-1 text-[11px] outline-none"
+                        >
+                          <option value="PRIMARY">정실</option>
+                          <option value="SECONDARY">후궁</option>
+                          <option value="DIVORCED">폐비</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={!existingSpouseId}
+                          className="shrink-0 rounded bg-[var(--accent-primary)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-40"
+                        >
+                          연결
+                        </button>
+                      </div>
+                    </form>
+                  );
+                })()}
+
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <button
                     type="button"
