@@ -115,7 +115,7 @@ export function computeGenealogyLayout(
     ranker: 'network-simplex',
   });
 
-  const spouseGap = 48;
+  const spouseGap = 64;
   const clusterMeta = new Map<
     string,
     { width: number; height: number; members: Person[] }

@@ -152,3 +152,13 @@ export interface SeonwonNodeData extends Record<string, unknown> {
   isReigningInTimeline: boolean;
   isQuizTarget: boolean;
 }
+
+export interface SeonwonUnionNodeData extends Record<string, unknown> {
+  unionId: string;
+  primaryPartnerId: string;
+  secondaryPartnerId: string;
+  unionType: UnionType;
+  archIndex: number;
+  label?: string;
+  isDimmed: boolean;
+}

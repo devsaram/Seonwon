@@ -105,7 +105,11 @@ interface SeonwonState {
   updatePersonPosition: (personId: string, x: number, y: number) => void;
   commitPositions: (positions: Record<string, { x: number; y: number }>) => void;
   deletePerson: (personId: string) => void;
-  addRelative: (sourceId: string, kind: RelativeKind) => string | null;
+  addRelative: (
+    sourceId: string,
+    kind: RelativeKind,
+    unionId?: string,
+  ) => string | null;
   addStandalonePerson: () => string;
 
   // Union & Parentage CRUD
@@ -503,7 +507,7 @@ export const useSeonwonStore = create<SeonwonState>()(
         }));
       },
 
-      addRelative: (sourceId, kind) => {
+      addRelative: (sourceId, kind, explicitUnionId) => {
         const state = get();
         const source = state.data.persons.find((p) => p.person_id === sourceId);
         if (!source) return null;
@@ -527,14 +531,21 @@ export const useSeonwonStore = create<SeonwonState>()(
           const existingSpouses = nextUnions.filter(
             (u) => u.partner_a_id === sourceId || u.partner_b_id === sourceId,
           );
+          const existingPrimaryCount = existingSpouses.filter(
+            (u) => u.union_type === 'PRIMARY',
+          ).length;
           const isPrimary = kind === 'spouse_primary';
           newPerson = {
             ...newPerson,
-            name_title: isPrimary ? '새 왕비' : '새 후궁',
+            name_title: isPrimary
+              ? existingPrimaryCount > 0
+                ? '새 계비 (정실)'
+                : '새 왕비'
+              : '새 후궁',
             gender: 'F',
             role_type: isPrimary ? 'CONSORT' : 'CONCUBINE',
             rank_badge: isPrimary ? undefined : '빈',
-            pos_x: source.pos_x + (existingSpouses.length + 1) * 236,
+            pos_x: source.pos_x + (existingSpouses.length + 1) * 260,
             pos_y: source.pos_y,
           };
           nextUnions.push({
@@ -608,26 +619,31 @@ export const useSeonwonStore = create<SeonwonState>()(
             pos_x: source.pos_x + existingChildren.length * 210,
             pos_y: source.pos_y + 200,
           };
-          // If source is a consort/concubine, connect under their primary partner too if present
-          const partnerUnion = nextUnions.find(
-            (u) => u.partner_b_id === sourceId || u.partner_a_id === sourceId,
-          );
+          // Resolve union_id: prefer explicitUnionId, then spouse's union, then primary union
+          const explicitUnion = explicitUnionId
+            ? nextUnions.find((u) => u.union_id === explicitUnionId)
+            : undefined;
+          const spouseUnion =
+            explicitUnion ??
+            nextUnions.find(
+              (u) => u.partner_b_id === sourceId || u.partner_a_id === sourceId,
+            );
           let parentAnchorId = sourceId;
           if (
             (source.role_type === 'CONSORT' || source.role_type === 'CONCUBINE') &&
-            partnerUnion
+            spouseUnion
           ) {
             parentAnchorId =
-              partnerUnion.partner_a_id === sourceId
-                ? partnerUnion.partner_b_id
-                : partnerUnion.partner_a_id;
+              spouseUnion.partner_a_id === sourceId
+                ? spouseUnion.partner_b_id
+                : spouseUnion.partner_a_id;
           }
 
           nextParentages.push({
             parentage_id: generateId('pa'),
             parent_id: parentAnchorId,
             child_id: newId,
-            union_id: partnerUnion?.union_id,
+            union_id: isAdoptive ? explicitUnion?.union_id : spouseUnion?.union_id,
             relation_type: isAdoptive ? 'ADOPTIVE' : 'BIOLOGICAL',
             legitimacy: isAdoptive
               ? 'NONE'

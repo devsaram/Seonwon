@@ -158,24 +158,7 @@ function RelationEdgeInner({
         }}
       />
 
-      {category === 'UNION_PRIMARY' ? (
-        <EdgeLabelRenderer>
-          <div
-            style={{
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-              opacity,
-            }}
-            className="nodrag nopan pointer-events-none absolute flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-bold text-[#6D2E46] dark:text-[#C77294] shadow-xs"
-          >
-            <span>∞</span>
-            {data?.label ? (
-              <span className="text-[9px] text-[#8C2F39] dark:text-[#E8858F]">
-                {data.label}
-              </span>
-            ) : null}
-          </div>
-        </EdgeLabelRenderer>
-      ) : data?.label ? (
+      {!isUnion && data?.label ? (
         <EdgeLabelRenderer>
           <div
             style={{

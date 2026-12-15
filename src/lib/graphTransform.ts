@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import { computeGenealogyLayout } from '@/lib/layout';
+import { computeGenealogyLayout, getNodeDimensions } from '@/lib/layout';
 import { getLineageSets, isPersonAliveOrReigning } from '@/lib/utils';
 import type {
   AppMode,
@@ -9,8 +9,13 @@ import type {
   SeonwonEdgeData,
   SeonwonNodeData,
   SeonwonTreeData,
+  SeonwonUnionNodeData,
   ViewFilter,
 } from '@/types/seonwon';
+
+export type SeonwonFlowNode =
+  | Node<SeonwonNodeData, 'personNode'>
+  | Node<SeonwonUnionNodeData, 'unionNode'>;
 
 export interface GraphTransformOptions {
   viewFilter: ViewFilter;
@@ -29,10 +34,12 @@ const SUCCESSION_BADGE_MAP: Record<string, string> = {
   BROTHER: '형제',
 };
 
+const UNION_NODE_SIZE = 28;
+
 export function transformTreeToFlow(
   data: SeonwonTreeData,
   opts: GraphTransformOptions,
-): { nodes: Node<SeonwonNodeData>[]; edges: Edge<SeonwonEdgeData>[] } {
+): { nodes: SeonwonFlowNode[]; edges: Edge<SeonwonEdgeData>[] } {
   const personMap = new Map(data.persons.map((p) => [p.person_id, p]));
   const reignByPerson = new Map<string, Reign>();
   for (const r of data.reigns) {
@@ -74,7 +81,7 @@ export function transformTreeToFlow(
 
     let primaryId = u.partner_a_id;
     let secondaryId = u.partner_b_id;
-    if (pB.role_type === 'MONARCH' && aIsNonMonarch(pA.role_type)) {
+    if (pB.role_type === 'MONARCH' && pA.role_type !== 'MONARCH') {
       primaryId = u.partner_b_id;
       secondaryId = u.partner_a_id;
     }
@@ -114,7 +121,6 @@ export function transformTreeToFlow(
     visiblePersonIds.add(p.person_id);
   }
 
-  // Recompute compact coordinates when filtering to monarchs-only
   const filteredCoords =
     opts.viewFilter === 'monarchs'
       ? computeGenealogyLayout(data, visiblePersonIds)
@@ -143,7 +149,7 @@ export function transformTreeToFlow(
 
   const quizTargetSet = new Set(opts.quiz.targetPersonIds);
 
-  const nodes: Node<SeonwonNodeData>[] = [];
+  const nodes: SeonwonFlowNode[] = [];
   for (const p of data.persons) {
     if (!visiblePersonIds.has(p.person_id)) continue;
     const reign = reignByPerson.get(p.person_id);
@@ -192,7 +198,9 @@ export function transformTreeToFlow(
         isAdoptiveChild: adoptiveChildren.has(p.person_id),
         isDimmed,
         isSearchMatch,
-        isLineageHighlighted: lineage ? lineage.personIds.has(p.person_id) : false,
+        isLineageHighlighted: lineage
+          ? lineage.personIds.has(p.person_id)
+          : false,
         isReigningInTimeline,
         isQuizTarget:
           opts.mode === 'quiz' &&
@@ -204,8 +212,17 @@ export function transformTreeToFlow(
 
   const edges: Edge<SeonwonEdgeData>[] = [];
 
-  // 1. Union (Spouse) edges: route 1st adjacent spouse straight right->left,
-  // and 2nd/3rd+ spouses via overhead top-arch (top->top) so lines never slice cards.
+  // Track which unions are actively traversed by the current lineage highlight
+  const lineageUnionIds = new Set<string>();
+  if (lineage) {
+    for (const pa of data.parentages) {
+      if (pa.union_id && lineage.parentageIds.has(pa.parentage_id)) {
+        lineageUnionIds.add(pa.union_id);
+      }
+    }
+  }
+
+  // 1. Union Junction Nodes & Half-Edges (King --(∞)-- Queen, with children dropping from (∞))
   const visibleUnionsGrouped = new Map<
     string,
     {
@@ -235,22 +252,90 @@ export function transformTreeToFlow(
     visibleUnionsGrouped.set(leftId, group);
   }
 
-  for (const group of visibleUnionsGrouped.values()) {
+  const activeUnionNodeMap = new Map<string, string>(); // union_id -> unionNodeId
+  const singlePrimaryUnionByParent = new Map<string, string>(); // parentId -> unionNodeId (if exactly 1 visible PRIMARY union)
+
+  for (const [primaryId, group] of visibleUnionsGrouped.entries()) {
     group.sort((a, b) => a.rightX - b.rightX);
+
+    const primaryUnions = group.filter((g) => g.union.union_type === 'PRIMARY');
+    if (primaryUnions.length === 1) {
+      singlePrimaryUnionByParent.set(
+        primaryId,
+        `union_node_${primaryUnions[0].union.union_id}`,
+      );
+    }
+
     group.forEach(({ union: u, leftId, rightId }, idx) => {
+      const leftPerson = personMap.get(leftId)!;
+      const rightPerson = personMap.get(rightId)!;
+      const leftPos = getPos(leftId);
+      const rightPos = getPos(rightId);
+      const leftDims = getNodeDimensions(
+        leftPerson,
+        illegitimateChildren.has(leftId),
+      );
+      const rightDims = getNodeDimensions(
+        rightPerson,
+        illegitimateChildren.has(rightId),
+      );
+
+      const unionNodeId = `union_node_${u.union_id}`;
+      activeUnionNodeMap.set(u.union_id, unionNodeId);
+
+      const isArched = idx > 0;
+      const unionX = isArched
+        ? Math.round(rightPos.x - 32 - UNION_NODE_SIZE / 2)
+        : Math.round(
+            (leftPos.x + leftDims.width + rightPos.x) / 2 -
+              UNION_NODE_SIZE / 2,
+          );
+      const unionY = isArched
+        ? Math.round(
+            rightPos.y + rightDims.height / 2 - UNION_NODE_SIZE / 2,
+          )
+        : Math.round(
+            (leftPos.y +
+              leftDims.height / 2 +
+              rightPos.y +
+              rightDims.height / 2) /
+              2 -
+              UNION_NODE_SIZE / 2,
+          );
+
+      const inLineage = lineageUnionIds.has(u.union_id);
+      const unionDimmed =
+        (lineage !== null &&
+          !inLineage &&
+          !(lineage.personIds.has(leftId) && lineage.personIds.has(rightId))) ||
+        opts.timelineYear !== null ||
+        eventLinkedPersons !== null;
+
+      nodes.push({
+        id: unionNodeId,
+        type: 'unionNode',
+        position: { x: unionX, y: unionY },
+        draggable: false,
+        selectable: opts.mode === 'editor',
+        data: {
+          unionId: u.union_id,
+          primaryPartnerId: leftId,
+          secondaryPartnerId: rightId,
+          unionType: u.union_type,
+          archIndex: idx,
+          label: u.union_type === 'DIVORCED' ? '폐위' : undefined,
+          isDimmed: unionDimmed,
+        },
+      });
+
       const category =
         u.union_type === 'SECONDARY' ? 'UNION_SECONDARY' : 'UNION_PRIMARY';
 
-      const dimmed =
-        lineage !== null &&
-        !(lineage.personIds.has(leftId) && lineage.personIds.has(rightId));
-
-      const isArched = idx > 0;
-
+      // Left partner -> Union junction
       edges.push({
-        id: `edge_union_${u.union_id}`,
+        id: `edge_union_${u.union_id}_a`,
         source: leftId,
-        target: rightId,
+        target: unionNodeId,
         sourceHandle: isArched ? 'top' : 'right',
         targetHandle: isArched ? 'top' : 'left',
         type: 'relationEdge',
@@ -260,22 +345,57 @@ export function transformTreeToFlow(
           sourceRecordId: u.union_id,
           unionType: u.union_type,
           archIndex: idx,
-          label: u.union_type === 'DIVORCED' ? '폐위' : undefined,
+          isDimmed: unionDimmed,
+          isHighlighted: inLineage,
+        },
+      });
+
+      // Union junction -> Right partner (Queen / Concubine)
+      edges.push({
+        id: `edge_union_${u.union_id}_b`,
+        source: unionNodeId,
+        target: rightId,
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        type: 'relationEdge',
+        data: {
+          category,
+          sourceKind: 'union',
+          sourceRecordId: u.union_id,
+          unionType: u.union_type,
+          archIndex: 0,
           isDimmed:
-            dimmed || opts.timelineYear !== null || eventLinkedPersons !== null,
+            (lineage !== null &&
+              !(
+                lineage.personIds.has(leftId) &&
+                lineage.personIds.has(rightId)
+              )) ||
+            opts.timelineYear !== null ||
+            eventLinkedPersons !== null,
           isHighlighted: false,
         },
       });
     });
   }
 
-  // 2. Parentage vertical edges
+  // 2. Parentage vertical edges — originate from Union Junction (between King & Queen) when available!
   for (const pa of data.parentages) {
     if (
       !visiblePersonIds.has(pa.parent_id) ||
       !visiblePersonIds.has(pa.child_id)
     ) {
       continue;
+    }
+
+    let sourceId = pa.parent_id;
+    if (pa.union_id && activeUnionNodeMap.has(pa.union_id)) {
+      sourceId = activeUnionNodeMap.get(pa.union_id)!;
+    } else if (
+      pa.relation_type === 'BIOLOGICAL' &&
+      pa.legitimacy === 'LEGITIMATE' &&
+      singlePrimaryUnionByParent.has(pa.parent_id)
+    ) {
+      sourceId = singlePrimaryUnionByParent.get(pa.parent_id)!;
     }
 
     let category: SeonwonEdgeData['category'] = 'PARENT_LEGITIMATE';
@@ -292,7 +412,7 @@ export function transformTreeToFlow(
 
     edges.push({
       id: `edge_pa_${pa.parentage_id}`,
-      source: pa.parent_id,
+      source: sourceId,
       target: pa.child_id,
       sourceHandle: 'bottom',
       targetHandle: 'top',
@@ -369,8 +489,4 @@ export function transformTreeToFlow(
   }
 
   return { nodes, edges };
-}
-
-function aIsNonMonarch(role: string): boolean {
-  return role !== 'MONARCH';
 }

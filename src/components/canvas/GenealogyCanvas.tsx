@@ -9,7 +9,6 @@ import {
   ReactFlow,
   useReactFlow,
   type Edge,
-  type Node,
   type NodeChange,
   type OnNodeDrag,
 } from '@xyflow/react';
@@ -24,12 +23,21 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PersonNode } from '@/components/canvas/PersonNode';
 import { RelationEdge } from '@/components/canvas/RelationEdge';
-import { transformTreeToFlow } from '@/lib/graphTransform';
+import { UnionNode } from '@/components/canvas/UnionNode';
+import {
+  transformTreeToFlow,
+  type SeonwonFlowNode,
+} from '@/lib/graphTransform';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
-import type { SeonwonEdgeData, SeonwonNodeData } from '@/types/seonwon';
+import type {
+  SeonwonEdgeData,
+  SeonwonNodeData,
+  SeonwonUnionNodeData,
+} from '@/types/seonwon';
 
 const nodeTypes = {
   personNode: PersonNode,
+  unionNode: UnionNode,
 };
 
 const edgeTypes = {
@@ -88,14 +96,14 @@ export function GenealogyCanvas() {
     ],
   );
 
-  const [nodes, setNodes] = useState<Node<SeonwonNodeData>[]>(transformed.nodes);
+  const [nodes, setNodes] = useState<SeonwonFlowNode[]>(transformed.nodes);
   const [edges, setEdges] = useState<Edge<SeonwonEdgeData>[]>(transformed.edges);
 
   useEffect(() => {
     setNodes(
       transformed.nodes.map((n) => ({
         ...n,
-        selected: n.id === selectedPersonId,
+        selected: n.type === 'personNode' && n.id === selectedPersonId,
       })),
     );
     setEdges(transformed.edges);
@@ -145,14 +153,15 @@ export function GenealogyCanvas() {
   }, [focusRequest, data.persons, setCenter]);
 
   const onNodesChange = useCallback(
-    (changes: NodeChange<Node<SeonwonNodeData>>[]) => {
+    (changes: NodeChange<SeonwonFlowNode>[]) => {
       setNodes((nds) => applyNodeChanges(changes, nds));
     },
     [],
   );
 
-  const onNodeDragStop = useCallback<OnNodeDrag<Node<SeonwonNodeData>>>(
+  const onNodeDragStop = useCallback<OnNodeDrag<SeonwonFlowNode>>(
     (_event, draggedNode) => {
+      if (draggedNode.type !== 'personNode') return;
       commitPositions({
         [draggedNode.id]: {
           x: draggedNode.position.x,
@@ -237,7 +246,17 @@ export function GenealogyCanvas() {
         onNodesChange={onNodesChange}
         onNodeDragStop={onNodeDragStop}
         onNodeClick={(_, node) => {
-          if (mode === 'editor') selectPerson(node.id);
+          if (mode !== 'editor') return;
+          if (node.type === 'unionNode') {
+            const unionData = node.data as SeonwonUnionNodeData;
+            selectEdge({
+              edgeId: node.id,
+              sourceKind: 'union',
+              sourceRecordId: unionData.unionId,
+            });
+            return;
+          }
+          selectPerson(node.id);
         }}
         onEdgeClick={(_, edge) => {
           if (mode === 'editor' && edge.data) {
@@ -268,8 +287,9 @@ export function GenealogyCanvas() {
           position="bottom-right"
           style={{ marginBottom: 56, width: 172, height: 110 }}
           nodeColor={(node) => {
+            if (node.type === 'unionNode') return 'transparent';
             const d = node.data as SeonwonNodeData | undefined;
-            if (!d) return '#94A3B8';
+            if (!d || !d.person) return '#94A3B8';
             if (d.reign?.status === 'DEPOSED') return '#8C2F39';
             if (d.person.role_type === 'MONARCH') return '#C59B27';
             if (d.person.role_type === 'CONSORT') return '#7A2E4D';

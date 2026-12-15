@@ -137,6 +137,40 @@ export function RightInspector() {
                 />
               </label>
 
+              <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3">
+                <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  이 혼인(왕-배우자) 사이 자녀 추가
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addRelative(
+                        union.partner_a_id,
+                        'child_legitimate',
+                        union.union_id,
+                      )
+                    }
+                    className="rounded border border-[var(--border-subtle)] px-2 py-1.5 text-left font-medium hover:bg-[var(--bg-surface-muted)]"
+                  >
+                    + 적자 추가
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addRelative(
+                        union.partner_a_id,
+                        'child_illegitimate',
+                        union.union_id,
+                      )
+                    }
+                    className="rounded border border-[var(--border-subtle)] px-2 py-1.5 text-left font-medium hover:bg-[var(--bg-surface-muted)]"
+                  >
+                    + 서자 추가
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => deleteUnion(union.union_id)}
@@ -193,6 +227,52 @@ export function RightInspector() {
                   <option value="NONE">해당 없음 (NONE)</option>
                 </select>
               </label>
+
+              {(() => {
+                const parentUnions = data.unions
+                  .filter(
+                    (u) =>
+                      u.partner_a_id === parentage.parent_id ||
+                      u.partner_b_id === parentage.parent_id,
+                  )
+                  .sort((a, b) => a.order_index - b.order_index);
+                if (parentUnions.length === 0) return null;
+                return (
+                  <label className="block space-y-1">
+                    <span className="font-semibold text-[var(--text-secondary)]">
+                      소생 혼인 (왕-배우자 연결)
+                    </span>
+                    <select
+                      value={parentage.union_id ?? ''}
+                      onChange={(e) =>
+                        updateParentage(parentage.parentage_id, {
+                          union_id: e.target.value || undefined,
+                        })
+                      }
+                      className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent-primary)]"
+                    >
+                      <option value="">지정 안 함 (부모 단독 연결)</option>
+                      {parentUnions.map((u) => {
+                        const spouseId =
+                          u.partner_a_id === parentage.parent_id
+                            ? u.partner_b_id
+                            : u.partner_a_id;
+                        const tag =
+                          u.union_type === 'PRIMARY'
+                            ? '정실'
+                            : u.union_type === 'DIVORCED'
+                              ? '폐비'
+                              : '후궁';
+                        return (
+                          <option key={u.union_id} value={u.union_id}>
+                            {findName(spouseId)} ({tag})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                );
+              })()}
 
               <button
                 type="button"
@@ -640,6 +720,105 @@ export function RightInspector() {
               추가
             </button>
           </form>
+        </section>
+
+        {/* Spouses / Multiple Primary Consorts Management */}
+        <section className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              배우자 / 혼인 목록 (복수 정실 가능)
+            </h3>
+          </div>
+          {(() => {
+            const personUnions = data.unions
+              .filter(
+                (u) =>
+                  u.partner_a_id === person.person_id ||
+                  u.partner_b_id === person.person_id,
+              )
+              .sort((a, b) => a.order_index - b.order_index);
+            return (
+              <div className="space-y-1.5">
+                {personUnions.map((u) => {
+                  const spouseId =
+                    u.partner_a_id === person.person_id
+                      ? u.partner_b_id
+                      : u.partner_a_id;
+                  const spouse = data.persons.find(
+                    (p) => p.person_id === spouseId,
+                  );
+                  return (
+                    <div
+                      key={u.union_id}
+                      className="flex items-center justify-between gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-2.5 py-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectPerson(spouseId)}
+                        className="font-serif-kr font-semibold text-[var(--text-primary)] truncate hover:underline"
+                      >
+                        {spouse?.name_title ?? spouseId}
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <select
+                          value={u.union_type}
+                          onChange={(e) =>
+                            updateUnion(u.union_id, {
+                              union_type: e.target.value as UnionType,
+                            })
+                          }
+                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 text-[10px] outline-none"
+                        >
+                          <option value="PRIMARY">정실</option>
+                          <option value="SECONDARY">후궁</option>
+                          <option value="DIVORCED">폐비</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addRelative(
+                              person.person_id,
+                              u.union_type === 'SECONDARY'
+                                ? 'child_illegitimate'
+                                : 'child_legitimate',
+                              u.union_id,
+                            )
+                          }
+                          title="이 배우자 소생 자녀 추가"
+                          className="rounded bg-[var(--accent-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-white"
+                        >
+                          +자녀
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {personUnions.length === 0 ? (
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    연결된 배우자가 없습니다.
+                  </p>
+                ) : null}
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => addRelative(person.person_id, 'spouse_primary')}
+                    className="rounded border border-[#6D2E46]/40 bg-[#6D2E46]/8 px-2 py-1.5 text-left font-medium text-[#6D2E46] dark:text-[#C77294] hover:bg-[#6D2E46]/15"
+                  >
+                    + 정실(계비) 추가
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addRelative(person.person_id, 'spouse_secondary')
+                    }
+                    className="rounded border border-[var(--border-subtle)] px-2 py-1.5 text-left font-medium hover:bg-[var(--bg-surface-muted)]"
+                  >
+                    + 후궁(측실) 추가
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {/* Quick-add Relatives */}
