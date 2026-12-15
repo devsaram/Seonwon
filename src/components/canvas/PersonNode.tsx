@@ -174,7 +174,7 @@ function PersonNodeInner({
         }
       }}
       className={cn(
-        'group relative transition-all duration-200 select-none px-3 py-2.5 text-[var(--text-primary)]',
+        'group relative transition-[border-color,box-shadow,background-color] duration-150 select-none px-3 py-2.5 text-[var(--text-primary)]',
         sizeClass,
         styleClass,
         isConsort ? 'border-l-4 border-l-[#7A2E4D] dark:border-l-[#C77294]' : '',
@@ -371,8 +371,9 @@ function PersonNodeInner({
           {/* Quiz Interactive Controls */}
           {isQuizActive ? (
             <div
-              className="nodrag mt-1.5 border-t border-[var(--border-subtle)] pt-1.5"
+              className="nodrag nopan mt-1.5 border-t border-[var(--border-subtle)] pt-1.5"
               onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
             >
               {!isRevealed ? (
                 quiz.config.inputMode === 'text' ? (
@@ -386,8 +387,9 @@ function PersonNodeInner({
                     <input
                       value={quizInput}
                       onChange={(e) => setQuizInput(e.target.value)}
+                      onKeyDown={(e) => e.stopPropagation()}
                       placeholder="정답 입력..."
-                      className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] outline-none focus:border-[var(--accent-primary)]"
+                      className="nodrag nopan w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
                     />
                     <button
                       type="submit"

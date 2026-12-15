@@ -395,6 +395,9 @@ export const useSeonwonStore = create<SeonwonState>()(
             selectedPersonId: null,
             selectedEdge: null,
             inlineEditPersonId: null,
+            hoveredLineageId: null,
+            searchQuery: '',
+            timelineYear: null,
           });
         } else {
           set({
@@ -1001,6 +1004,9 @@ export const useSeonwonStore = create<SeonwonState>()(
         set({
           mode: 'quiz',
           quizSetupOpen: false,
+          hoveredLineageId: null,
+          searchQuery: '',
+          timelineYear: null,
           viewFilter: config.scope === 'monarchs' ? 'monarchs' : 'all',
           selectedEventId:
             config.scope === 'event' && config.eventId ? config.eventId : null,

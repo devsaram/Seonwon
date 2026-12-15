@@ -166,19 +166,29 @@ export function transformTreeToFlow(
     let isDimmed = false;
     let isReigningInTimeline = false;
 
-    if (opts.timelineYear !== null) {
-      const status = isPersonAliveOrReigning(p, reign, opts.timelineYear);
-      isReigningInTimeline = status.reigning;
-      if (!status.active) isDimmed = true;
-    }
-    if (eventLinkedPersons && !eventLinkedPersons.has(p.person_id)) {
-      isDimmed = true;
-    }
-    if (normalizedQuery.length > 0 && !isSearchMatch) {
-      isDimmed = true;
-    }
-    if (lineage && !lineage.personIds.has(p.person_id)) {
-      isDimmed = true;
+    const isQuizTarget =
+      opts.mode === 'quiz' &&
+      opts.quiz.active &&
+      quizTargetSet.has(p.person_id);
+
+    if (opts.mode === 'quiz' && opts.quiz.active) {
+      // Never dim active quiz target cards; only dim non-target cards when scoped to an event
+      isDimmed = !isQuizTarget && opts.quiz.config.scope === 'event';
+    } else {
+      if (opts.timelineYear !== null) {
+        const status = isPersonAliveOrReigning(p, reign, opts.timelineYear);
+        isReigningInTimeline = status.reigning;
+        if (!status.active) isDimmed = true;
+      }
+      if (eventLinkedPersons && !eventLinkedPersons.has(p.person_id)) {
+        isDimmed = true;
+      }
+      if (normalizedQuery.length > 0 && !isSearchMatch) {
+        isDimmed = true;
+      }
+      if (lineage && !lineage.personIds.has(p.person_id)) {
+        isDimmed = true;
+      }
     }
 
     const pos = getPos(p.person_id);
