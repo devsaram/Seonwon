@@ -200,6 +200,11 @@ export function HomeScreen() {
                     璿源
                   </span>
                 </h1>
+                <p className="mt-1 text-xs font-medium text-[var(--text-secondary)]">
+                  <span className="font-serif-kr font-semibold text-[#9A7612] dark:text-[#E0B84C]">
+                    {' — '}아름다운 옥의 근원이라는 뜻으로, 임금의 집안을 이르는 말
+                  </span>
+                </p>
               </div>
             </div>
             <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
