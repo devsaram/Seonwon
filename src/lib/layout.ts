@@ -108,8 +108,8 @@ export function computeGenealogyLayout(
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: 'TB',
-    nodesep: 64,
-    ranksep: 120,
+    nodesep: 72,
+    ranksep: 148,
     marginx: 48,
     marginy: 48,
     ranker: 'network-simplex',

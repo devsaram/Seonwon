@@ -367,7 +367,28 @@ export function transformTreeToFlow(
     });
   }
 
-  // 2. Parentage vertical edges — originate from Union Junction (between King & Queen) when available!
+  // 2. Parentage vertical edges — originate from Union Junction (between King & Queen) when available,
+  // and allocate distinct horizontal bus lanes (busY) per source family within each rank band so lines never overlap!
+  const nodePosById = new Map(nodes.map((n) => [n.id, n.position]));
+
+  interface PendingParentageEdge {
+    pa: (typeof data.parentages)[number];
+    sourceId: string;
+    category: SeonwonEdgeData['category'];
+    bandKey: string;
+    laneKey: string;
+    sourceX: number;
+    sourceY: number;
+    targetY: number;
+    isAdoptive: boolean;
+  }
+
+  const pendingParentages: PendingParentageEdge[] = [];
+  const bandLaneOrder = new Map<
+    string,
+    Map<string, { sourceX: number; isAdoptive: boolean }>
+  >();
+
   for (const pa of data.parentages) {
     if (
       !visiblePersonIds.has(pa.parent_id) ||
@@ -394,6 +415,65 @@ export function transformTreeToFlow(
       category = 'PARENT_ILLEGITIMATE';
     }
 
+    const sPos = nodePosById.get(sourceId) ?? getPos(pa.parent_id);
+    const tPos = nodePosById.get(pa.child_id) ?? getPos(pa.child_id);
+    const bandKey = `${Math.round(sPos.y / 20) * 20}->${Math.round(tPos.y / 20) * 20}`;
+    const isAdoptive = pa.relation_type === 'ADOPTIVE';
+    const laneKey = `${sourceId}:${isAdoptive ? 'adopt' : 'bio'}`;
+
+    let lanes = bandLaneOrder.get(bandKey);
+    if (!lanes) {
+      lanes = new Map();
+      bandLaneOrder.set(bandKey, lanes);
+    }
+    if (!lanes.has(laneKey)) {
+      lanes.set(laneKey, { sourceX: sPos.x, isAdoptive });
+    }
+
+    pendingParentages.push({
+      pa,
+      sourceId,
+      category,
+      bandKey,
+      laneKey,
+      sourceX: sPos.x,
+      sourceY: sPos.y,
+      targetY: tPos.y,
+      isAdoptive,
+    });
+  }
+
+  // Compute sorted lane index per band (biological first left-to-right, adoptive separated on lower lane)
+  const laneIndexByBand = new Map<string, Map<string, { idx: number; count: number }>>();
+  for (const [bandKey, lanes] of bandLaneOrder.entries()) {
+    const sorted = [...lanes.entries()].sort((a, b) => {
+      if (a[1].isAdoptive !== b[1].isAdoptive) {
+        return a[1].isAdoptive ? 1 : -1;
+      }
+      return a[1].sourceX - b[1].sourceX;
+    });
+    const idxMap = new Map<string, { idx: number; count: number }>();
+    sorted.forEach(([key], i) => {
+      idxMap.set(key, { idx: i, count: sorted.length });
+    });
+    laneIndexByBand.set(bandKey, idxMap);
+  }
+
+  for (const item of pendingParentages) {
+    const { pa, sourceId, category, bandKey, laneKey, sourceY, targetY } = item;
+    const laneInfo = laneIndexByBand.get(bandKey)?.get(laneKey) ?? {
+      idx: 0,
+      count: 1,
+    };
+
+    // Place bus lanes cleanly in the upper-middle of the vertical corridor
+    // (leaving the bottom ~48px above the child row clear for multi-spouse top arches)
+    const midY = (sourceY + targetY) / 2;
+    const laneStep = 14;
+    const rawBusY =
+      midY - 6 + (laneInfo.idx - (laneInfo.count - 1) / 2) * laneStep;
+    const busY = Math.round(rawBusY);
+
     const isHighlighted = lineage
       ? lineage.parentageIds.has(pa.parentage_id)
       : false;
@@ -410,6 +490,7 @@ export function transformTreeToFlow(
         category,
         sourceKind: 'parentage',
         sourceRecordId: pa.parentage_id,
+        busY,
         label: pa.relation_type === 'ADOPTIVE' ? '입양' : undefined,
         isDimmed,
         isHighlighted,
@@ -442,12 +523,24 @@ export function transformTreeToFlow(
 
     let sourceHandle = 'bottom';
     let targetHandle = 'top';
+    let curveOffset = 44;
+
     if (Math.abs(dy) < 90) {
-      sourceHandle = dx >= 0 ? 'right' : 'left';
-      targetHandle = dx >= 0 ? 'left' : 'right';
-    } else if (dy < -90) {
-      sourceHandle = 'top';
+      // Same-generation succession (e.g. 정종->태종, 인종->명종, 경종->영조):
+      // Bow cleanly underneath both monarchs so it never crosses horizontal union lines or top arches
+      sourceHandle = 'bottom';
       targetHandle = 'bottom';
+      curveOffset = 42;
+    } else if (dy < -90) {
+      // Upward succession (e.g. 단종->세조, 헌종->철종): sweep smoothly to the outer side
+      sourceHandle = dx >= 0 ? 'right' : 'left';
+      targetHandle = 'bottom';
+      curveOffset = dx >= 0 ? 48 : -48;
+    } else {
+      // Downward collateral/coup succession: offset laterally so it doesn't sit on vertical bloodlines
+      sourceHandle = 'bottom';
+      targetHandle = 'top';
+      curveOffset = dx >= 0 ? 52 : -52;
     }
 
     const badge = SUCCESSION_BADGE_MAP[curr.succession_type];
@@ -470,6 +563,7 @@ export function transformTreeToFlow(
         sourceKind: 'succession',
         sourceRecordId: curr.reign_id,
         successionType: curr.succession_type,
+        curveOffset,
         label: badge ?? '계승',
         isDimmed,
         isHighlighted: false,

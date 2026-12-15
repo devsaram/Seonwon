@@ -132,6 +132,8 @@ export interface SeonwonEdgeData extends Record<string, unknown> {
   unionType?: UnionType;
   successionType?: SuccessionType;
   archIndex?: number;
+  busY?: number;
+  curveOffset?: number;
   label?: string;
   isDimmed?: boolean;
   isHighlighted?: boolean;

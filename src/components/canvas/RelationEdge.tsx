@@ -3,9 +3,9 @@
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  Position,
   type EdgeProps,
 } from '@xyflow/react';
 import React from 'react';
@@ -19,21 +19,88 @@ function buildTopArchPath(
   ty: number,
   archIndex: number,
 ): [string, number, number] {
+  // Stagger the riser X slightly when a monarch has multiple overhead spouse arches
+  const startX = sx + (archIndex - 1) * 12;
   const lift = 18 + archIndex * 14;
   const topY = Math.min(sy, ty) - lift;
-  const dir = tx >= sx ? 1 : -1;
-  const r = Math.min(8, Math.abs(tx - sx) / 2, Math.abs(sy - topY));
+  const dir = tx >= startX ? 1 : -1;
+  const r = Math.min(8, Math.abs(tx - startX) / 2, Math.abs(sy - topY));
 
   const path = [
-    `M ${sx} ${sy}`,
-    `L ${sx} ${topY + r}`,
-    `Q ${sx} ${topY} ${sx + dir * r} ${topY}`,
+    `M ${startX} ${sy}`,
+    `L ${startX} ${topY + r}`,
+    `Q ${startX} ${topY} ${startX + dir * r} ${topY}`,
     `L ${tx - dir * r} ${topY}`,
     `Q ${tx} ${topY} ${tx} ${topY + r}`,
     `L ${tx} ${ty}`,
   ].join(' ');
 
-  return [path, (sx + tx) / 2, topY];
+  return [path, (startX + tx) / 2, topY];
+}
+
+function buildLanedOrthogonalPath(
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  busY: number,
+): [string, number, number] {
+  // Clamp busY cleanly between sourceY + 12 and targetY - 12 when flowing downward
+  const minSafe = sy + 14;
+  const maxSafe = ty - 14;
+  const clampedBusY =
+    maxSafe > minSafe ? Math.max(minSafe, Math.min(maxSafe, busY)) : (sy + ty) / 2;
+
+  if (Math.abs(tx - sx) < 2) {
+    return [`M ${sx} ${sy} L ${tx} ${ty}`, sx, clampedBusY];
+  }
+
+  const dir = tx >= sx ? 1 : -1;
+  const r = Math.min(
+    8,
+    Math.abs(tx - sx) / 2,
+    Math.abs(clampedBusY - sy) / 2,
+    Math.abs(ty - clampedBusY) / 2,
+  );
+
+  const path = [
+    `M ${sx} ${sy}`,
+    `L ${sx} ${clampedBusY - r}`,
+    `Q ${sx} ${clampedBusY} ${sx + dir * r} ${clampedBusY}`,
+    `L ${tx - dir * r} ${clampedBusY}`,
+    `Q ${tx} ${clampedBusY} ${tx} ${clampedBusY + r}`,
+    `L ${tx} ${ty}`,
+  ].join(' ');
+
+  return [path, (sx + tx) / 2, clampedBusY];
+}
+
+function buildCurvedSuccessionPath(
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  sourcePos: Position,
+  targetPos: Position,
+  curveOffset: number,
+): [string, number, number] {
+  // Same-row bottom-to-bottom U-arc underneath both monarchs
+  if (sourcePos === Position.Bottom && targetPos === Position.Bottom) {
+    const bowY = Math.max(sy, ty) + Math.abs(curveOffset);
+    const midX = (sx + tx) / 2;
+    const path = `M ${sx} ${sy} Q ${midX} ${bowY} ${tx} ${ty}`;
+    // Exact quadratic Bezier midpoint at t = 0.5
+    const labelY = 0.25 * sy + 0.5 * bowY + 0.25 * ty;
+    return [path, midX, labelY];
+  }
+
+  // Cross-row sweeping quadratic arc offset laterally to avoid orthogonal bloodlines
+  const midX = (sx + tx) / 2 + curveOffset;
+  const midY = (sy + ty) / 2;
+  const path = `M ${sx} ${sy} Q ${midX} ${midY} ${tx} ${ty}`;
+  const labelX = 0.25 * sx + 0.5 * midX + 0.25 * tx;
+  const labelY = 0.25 * sy + 0.5 * midY + 0.25 * ty;
+  return [path, labelX, labelY];
 }
 
 function RelationEdgeInner({
@@ -74,15 +141,23 @@ function RelationEdgeInner({
       });
     }
   } else if (category === 'SUCCESSION_NON_DIRECT') {
-    [edgePath, labelX, labelY] = getBezierPath({
+    [edgePath, labelX, labelY] = buildCurvedSuccessionPath(
       sourceX,
       sourceY,
-      sourcePosition,
       targetX,
       targetY,
+      sourcePosition,
       targetPosition,
-      curvature: 0.35,
-    });
+      data?.curveOffset ?? 44,
+    );
+  } else if (typeof data?.busY === 'number' && targetY > sourceY) {
+    [edgePath, labelX, labelY] = buildLanedOrthogonalPath(
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      data.busY,
+    );
   } else {
     [edgePath, labelX, labelY] = getSmoothStepPath({
       sourceX,
