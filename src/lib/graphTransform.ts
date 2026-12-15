@@ -187,6 +187,7 @@ export function transformTreeToFlow(
       id: p.person_id,
       type: 'personNode',
       position: { x: pos.x, y: pos.y },
+      origin: [0, 0.5],
       data: {
         person: p,
         reign,
@@ -268,16 +269,11 @@ export function transformTreeToFlow(
 
     group.forEach(({ union: u, leftId, rightId }, idx) => {
       const leftPerson = personMap.get(leftId)!;
-      const rightPerson = personMap.get(rightId)!;
       const leftPos = getPos(leftId);
       const rightPos = getPos(rightId);
       const leftDims = getNodeDimensions(
         leftPerson,
         illegitimateChildren.has(leftId),
-      );
-      const rightDims = getNodeDimensions(
-        rightPerson,
-        illegitimateChildren.has(rightId),
       );
 
       const unionNodeId = `union_node_${u.union_id}`;
@@ -290,18 +286,10 @@ export function transformTreeToFlow(
             (leftPos.x + leftDims.width + rightPos.x) / 2 -
               UNION_NODE_SIZE / 2,
           );
+      // With origin [0, 0.5], pos.y IS the exact vertical centerline of both cards
       const unionY = isArched
-        ? Math.round(
-            rightPos.y + rightDims.height / 2 - UNION_NODE_SIZE / 2,
-          )
-        : Math.round(
-            (leftPos.y +
-              leftDims.height / 2 +
-              rightPos.y +
-              rightDims.height / 2) /
-              2 -
-              UNION_NODE_SIZE / 2,
-          );
+        ? rightPos.y
+        : Math.round((leftPos.y + rightPos.y) / 2);
 
       const inLineage = lineageUnionIds.has(u.union_id);
       const unionDimmed =
@@ -315,6 +303,7 @@ export function transformTreeToFlow(
         id: unionNodeId,
         type: 'unionNode',
         position: { x: unionX, y: unionY },
+        origin: [0, 0.5],
         draggable: false,
         selectable: opts.mode === 'editor',
         data: {

@@ -146,7 +146,7 @@ export function GenealogyCanvas() {
     if (!focusRequest) return;
     const target = data.persons.find((p) => p.person_id === focusRequest.personId);
     if (!target) return;
-    setCenter(target.pos_x + 110, target.pos_y + 56, {
+    setCenter(target.pos_x + 110, target.pos_y, {
       zoom: 0.95,
       duration: 450,
     });

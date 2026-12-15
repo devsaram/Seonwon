@@ -167,11 +167,12 @@ function healStaleJoseonLayoutIfNeeded(data: SeonwonTreeData): {
 } {
   const gojong = data.persons.find((p) => p.person_id === 'gojong');
   const munjo = data.persons.find((p) => p.person_id === 'munjo');
+  const taejo = data.persons.find((p) => p.person_id === 'taejo');
+  const sinui = data.persons.find((p) => p.person_id === 'sinui');
   if (
     data.tree.tree_id === 'template_joseon_27' &&
-    gojong &&
-    munjo &&
-    gojong.pos_y < munjo.pos_y
+    ((gojong && munjo && gojong.pos_y < munjo.pos_y) ||
+      (taejo && sinui && taejo.pos_y !== sinui.pos_y))
   ) {
     const coords = computeGenealogyLayout(data);
     return {

@@ -6,15 +6,15 @@ export function getNodeDimensions(
   isIllegitimateChild = false,
 ): { width: number; height: number } {
   if (person.role_type === 'MONARCH') {
-    return { width: 232, height: 132 };
+    return { width: 224, height: 120 };
   }
   if (
     person.role_type === 'CONCUBINE' ||
     (person.role_type === 'ROYAL' && isIllegitimateChild)
   ) {
-    return { width: 176, height: 96 };
+    return { width: 172, height: 88 };
   }
-  return { width: 196, height: 108 };
+  return { width: 192, height: 100 };
 }
 
 /**
@@ -217,7 +217,8 @@ export function computeGenealogyLayout(
 
   dagre.layout(g);
 
-  // Unpack cluster center positions back to individual top-left positions
+  // Unpack cluster center positions: store exact vertical centerY (used with React Flow origin [0, 0.5])
+  // so every node on the same horizontal rank is perfectly vertically center-aligned regardless of height.
   const result: Record<string, { x: number; y: number }> = {};
 
   for (const [clusterId, meta] of clusterMeta.entries()) {
@@ -225,7 +226,7 @@ export function computeGenealogyLayout(
     if (!nodePos) continue;
 
     let cursorX = nodePos.x - meta.width / 2;
-    const centerY = nodePos.y;
+    const centerY = Math.round(nodePos.y);
 
     for (const member of meta.members) {
       const dims = getNodeDimensions(
@@ -234,7 +235,7 @@ export function computeGenealogyLayout(
       );
       result[member.person_id] = {
         x: Math.round(cursorX),
-        y: Math.round(centerY - dims.height / 2),
+        y: centerY,
       };
       cursorX += dims.width + spouseGap;
     }
