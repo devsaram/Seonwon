@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 600 600">
+  <!-- Generator: Adobe Illustrator 31.0.1, SVG Export Plug-In . SVG Version: 2.1.5 Build 8)  -->
+  <defs>
+    <style>
+      .st0 {
+        mask: url(#mask);
+      }
+
+      .st1 {
+        filter: url(#luminosity-invert);
+      }
+
+      .st2 {
+        filter: url(#drop-shadow-1);
+      }
+
+      .st3, .st4 {
+        fill: #f9f8f4;
+      }
+
+      .st5 {
+        mix-blend-mode: multiply;
+        opacity: .2;
+      }
+
+      .st6 {
+        isolation: isolate;
+      }
+
+      .st7 {
+        fill: #e0b84c;
+      }
+
+      .st4, .st8 {
+        stroke: #e0b84c;
+        stroke-miterlimit: 10;
+        stroke-width: 10px;
+      }
+
+      .st8 {
+        fill: none;
+      }
+    </style>
+    <filter id="luminosity-invert" x="48" y="48" width="82" height="504" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feColorMatrix result="cm" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0"/>
+    </filter>
+    <mask id="mask" x="48" y="48" width="82" height="504" maskUnits="userSpaceOnUse">
+      <g class="st1">
+        <image width="82" height="504" transform="translate(48 48)" xlink:href="logo-1.png"/>
+      </g>
+    </mask>
+    <filter id="drop-shadow-1" x="233" y="73" width="283" height="324" filterUnits="userSpaceOnUse">
+      <feOffset dx="4" dy="5"/>
+      <feGaussianBlur result="blur" stdDeviation="5"/>
+      <feFlood flood-color="#000" flood-opacity=".2"/>
+      <feComposite in2="blur" operator="in"/>
+      <feComposite in="SourceGraphic"/>
+    </filter>
+  </defs>
+  <g class="st6">
+    <g id="_레이어_1">
+      <rect class="st3" x="50" y="50" width="500" height="500" rx="50" ry="50"/>
+      <g>
+        <polygon class="st7" points="117.4 50 117.4 145 50 145 50 155 117.4 155 117.4 295 50 295 50 305 117.4 305 117.4 445 50 445 50 455 117.4 455 117.4 550 127.4 550 127.4 50 117.4 50"/>
+        <g class="st0">
+          <g class="st5">
+            <polygon points="117.4 50 117.4 145 50 145 50 155 117.4 155 117.4 295 50 295 50 305 117.4 305 117.4 445 50 445 50 455 117.4 455 117.4 550 127.4 550 127.4 50 117.4 50"/>
+          </g>
+        </g>
+      </g>
+      <g class="st2">
+        <polyline class="st8" points="461.9 118.8 325.9 182.2 415.7 278.2 279.8 341.6"/>
+        <circle class="st4" cx="415.7" cy="278.2" r="30"/>
+        <circle class="st4" cx="461.9" cy="118.8" r="30"/>
+        <circle class="st4" cx="279.8" cy="341.6" r="30"/>
+        <circle class="st4" cx="325.9" cy="182.2" r="30"/>
+      </g>
+    </g>
+  </g>
+</svg>
