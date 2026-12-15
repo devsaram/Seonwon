@@ -28,6 +28,11 @@ import type {
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
+export interface ImportErrorState {
+  fileName: string;
+  reasons: string[];
+}
+
 export interface SelectedEdgeRef {
   edgeId: string;
   sourceKind: 'union' | 'parentage' | 'succession';
@@ -59,6 +64,7 @@ interface SeonwonState {
   // Modals
   quizSetupOpen: boolean;
   projectModalOpen: boolean;
+  importError: ImportErrorState | null;
   quiz: QuizSessionState;
 
   // Initialization & Persistence
@@ -92,6 +98,7 @@ interface SeonwonState {
   requestFocusPerson: (personId: string) => void;
   setQuizSetupOpen: (open: boolean) => void;
   setProjectModalOpen: (open: boolean) => void;
+  setImportError: (err: ImportErrorState | null) => void;
 
   // Person & Graph CRUD
   updatePerson: (personId: string, patch: Partial<Person>) => void;
@@ -204,6 +211,7 @@ export const useSeonwonStore = create<SeonwonState>()(
 
       quizSetupOpen: false,
       projectModalOpen: false,
+      importError: null,
       quiz: DEFAULT_QUIZ_STATE,
 
       hydrateFromStorage: async () => {
@@ -433,6 +441,7 @@ export const useSeonwonStore = create<SeonwonState>()(
         set({ focusRequest: { personId, nonce: Date.now() }, selectedPersonId: personId }),
       setQuizSetupOpen: (open) => set({ quizSetupOpen: open }),
       setProjectModalOpen: (open) => set({ projectModalOpen: open }),
+      setImportError: (err) => set({ importError: err }),
 
       updatePerson: (personId, patch) => {
         set((state) => ({

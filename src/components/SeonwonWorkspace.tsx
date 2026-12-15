@@ -5,6 +5,7 @@ import React, { useEffect } from 'react';
 import { GenealogyCanvas } from '@/components/canvas/GenealogyCanvas';
 import { HomeScreen } from '@/components/home/HomeScreen';
 import { LeftSidebar } from '@/components/LeftSidebar';
+import { ImportErrorModal } from '@/components/modals/ImportErrorModal';
 import { ProjectModal } from '@/components/modals/ProjectModal';
 import { QuizSetupModal } from '@/components/quiz/QuizSetupModal';
 import { QuizSummaryModal } from '@/components/quiz/QuizSummaryModal';
@@ -68,7 +69,12 @@ export function SeonwonWorkspace() {
   }, []);
 
   if (mode === 'home') {
-    return <HomeScreen />;
+    return (
+      <>
+        <HomeScreen />
+        <ImportErrorModal />
+      </>
+    );
   }
 
   return (
@@ -84,6 +90,7 @@ export function SeonwonWorkspace() {
         <QuizSetupModal />
         <QuizSummaryModal />
         <ProjectModal />
+        <ImportErrorModal />
       </div>
     </ReactFlowProvider>
   );

@@ -19,7 +19,11 @@ import React, { useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { exportCanvasImage } from '@/lib/exportCanvas';
 import { transformTreeToFlow } from '@/lib/graphTransform';
-import { exportTreeAsJson, importTreeFromFile } from '@/lib/storage';
+import {
+  exportTreeAsJson,
+  importTreeFromFile,
+  SeonwonValidationError,
+} from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 
@@ -43,6 +47,7 @@ export function TopBar() {
   const setShowIllegitimate = useSeonwonStore((s) => s.setShowIllegitimate);
   const setTimelineOpen = useSeonwonStore((s) => s.setTimelineOpen);
   const setProjectModalOpen = useSeonwonStore((s) => s.setProjectModalOpen);
+  const setImportError = useSeonwonStore((s) => s.setImportError);
   const loadTree = useSeonwonStore((s) => s.loadTree);
 
   // Zundo temporal undo/redo state
@@ -105,9 +110,18 @@ export function TopBar() {
       const imported = await importTreeFromFile(file);
       await loadTree(imported);
     } catch (err) {
-      alert(
-        err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.',
-      );
+      if (err instanceof SeonwonValidationError) {
+        setImportError({ fileName: file.name, reasons: err.reasons });
+      } else {
+        setImportError({
+          fileName: file.name,
+          reasons: [
+            err instanceof Error
+              ? err.message
+              : 'JSON 파일을 불러오지 못했습니다.',
+          ],
+        });
+      }
     }
   };
 
@@ -304,7 +318,7 @@ export function TopBar() {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json,application/json"
+          accept=".seonwon.json,.json,application/json"
           onChange={handleImportFile}
           className="hidden"
         />

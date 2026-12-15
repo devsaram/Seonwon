@@ -24,7 +24,7 @@ import {
   createBlankTemplate,
   createJoseonFullTemplate,
 } from '@/data/joseonTemplate';
-import { importTreeFromFile } from '@/lib/storage';
+import { importTreeFromFile, SeonwonValidationError } from '@/lib/storage';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type { SeonwonTreeData } from '@/types/seonwon';
 
@@ -135,6 +135,7 @@ export function HomeScreen() {
   const openTreeInMode = useSeonwonStore((s) => s.openTreeInMode);
   const openSavedTreeInMode = useSeonwonStore((s) => s.openSavedTreeInMode);
   const removeSavedTree = useSeonwonStore((s) => s.removeSavedTree);
+  const setImportError = useSeonwonStore((s) => s.setImportError);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -166,9 +167,18 @@ export function HomeScreen() {
       const parsed = await importTreeFromFile(file);
       await openTreeInMode(parsed, 'editor');
     } catch (err) {
-      alert(
-        err instanceof Error ? err.message : 'JSON 파일을 불러오지 못했습니다.',
-      );
+      if (err instanceof SeonwonValidationError) {
+        setImportError({ fileName: file.name, reasons: err.reasons });
+      } else {
+        setImportError({
+          fileName: file.name,
+          reasons: [
+            err instanceof Error
+              ? err.message
+              : 'JSON 파일을 불러오지 못했습니다.',
+          ],
+        });
+      }
     }
   };
 
