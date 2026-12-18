@@ -374,7 +374,7 @@ export function GenealogyCanvas() {
         >
           <span className="flex items-center gap-1.5">
             <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-            선원 범례 (시각 규칙)
+            범례
           </span>
           {legendOpen ? (
             <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
