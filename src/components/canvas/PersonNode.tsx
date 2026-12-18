@@ -119,12 +119,31 @@ function PersonNodeInner({
   const isRoyal = person.role_type === 'ROYAL';
   const isIllegitimateRoyal = isRoyal && data.isIllegitimateChild;
 
+  const hasHeaderContent =
+    isMonarch ||
+    isConsort ||
+    reign?.dynasty_order !== undefined ||
+    isDeposed ||
+    isPosthumous ||
+    Boolean(person.rank_badge) ||
+    isIllegitimateRoyal ||
+    data.isReigningInTimeline;
+
+  // Quiz masking logic
+  const isQuizActive = mode === 'quiz' && quiz.active && data.isQuizTarget;
+  const isPlainTagless =
+    !hasHeaderContent && events.length === 0 && !isQuizActive;
+
   // Dimensions & visual rules per Section 4.1
   const sizeClass = isMonarch
-    ? 'w-[224px] min-h-[112px] rounded-md'
+    ? 'w-[224px] min-h-[104px] rounded-md'
     : isConcubine || isIllegitimateRoyal
-      ? 'w-[172px] min-h-[84px] rounded-xl'
-      : 'w-[192px] min-h-[96px] rounded-xl';
+      ? isPlainTagless
+        ? 'w-[172px] rounded-xl'
+        : 'w-[172px] min-h-[78px] rounded-xl'
+      : isPlainTagless
+        ? 'w-[192px] rounded-xl'
+        : 'w-[192px] min-h-[84px] rounded-xl';
 
   const styleClass = isDeposed
     ? 'border-2 border-dashed border-[#8C2F39] dark:border-[#C44D5A] bg-[var(--deposed-bg)]'
@@ -140,8 +159,6 @@ function PersonNodeInner({
               ? 'border border-dashed border-[#64748B] dark:border-[#6B7C93] bg-[var(--bg-surface)]'
               : 'border-[1.5px] border-[#1E3A5F] dark:border-[#5887C6] bg-[var(--bg-surface)]';
 
-  // Quiz masking logic
-  const isQuizActive = mode === 'quiz' && quiz.active && data.isQuizTarget;
   const isRevealed = isQuizActive ? Boolean(quiz.revealedByPerson[id]) : true;
   const maskName =
     isQuizActive && !isRevealed && quiz.config.maskedFields.includes('name');
@@ -174,7 +191,8 @@ function PersonNodeInner({
         }
       }}
       className={cn(
-        'group relative transition-[border-color,box-shadow,background-color] duration-150 select-none px-3 py-2.5 text-[var(--text-primary)]',
+        'group relative flex flex-col justify-center transition-[border-color,box-shadow,background-color] duration-150 select-none px-3 text-[var(--text-primary)]',
+        isPlainTagless ? 'py-3' : 'py-2.5',
         sizeClass,
         styleClass,
         isConsort ? 'border-l-4 border-l-[#7A2E4D] dark:border-l-[#C77294]' : '',
@@ -234,57 +252,59 @@ function PersonNodeInner({
       ) : (
         <div className="flex flex-col gap-1">
           {/* Header Row: Icon + Dynasty Order + Status Badges */}
-          <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {isMonarch ? (
-                <Crown
-                  className={cn(
-                    'h-4 w-4 shrink-0',
-                    isDeposed
-                      ? 'text-[#8C2F39] dark:text-[#C44D5A] -rotate-12'
-                      : 'text-[#C59B27] dark:text-[#E0B84C]',
-                  )}
-                  fill={isPosthumous || isDeposed ? 'none' : 'currentColor'}
-                />
-              ) : isConsort ? (
-                <Gem className="h-3.5 w-3.5 shrink-0 text-[#7A2E4D] dark:text-[#C77294]" />
-              ) : null}
+          {hasHeaderContent ? (
+            <div className="flex items-center justify-between gap-1.5 min-h-[20px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {isMonarch ? (
+                  <Crown
+                    className={cn(
+                      'h-4 w-4 shrink-0',
+                      isDeposed
+                        ? 'text-[#8C2F39] dark:text-[#C44D5A] -rotate-12'
+                        : 'text-[#C59B27] dark:text-[#E0B84C]',
+                    )}
+                    fill={isPosthumous || isDeposed ? 'none' : 'currentColor'}
+                  />
+                ) : isConsort ? (
+                  <Gem className="h-3.5 w-3.5 shrink-0 text-[#7A2E4D] dark:text-[#C77294]" />
+                ) : null}
 
-              {reign?.dynasty_order !== undefined ? (
-                <span className="inline-flex items-center rounded bg-[var(--accent-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                  {reign.dynasty_order}대
-                </span>
-              ) : null}
+                {reign?.dynasty_order !== undefined ? (
+                  <span className="inline-flex items-center rounded bg-[var(--accent-primary)]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    {reign.dynasty_order}대
+                  </span>
+                ) : null}
 
-              {isDeposed ? (
-                <span className="inline-flex items-center rounded bg-[#8C2F39]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C2F39] dark:text-[#E8858F]">
-                  폐위
-                </span>
-              ) : isPosthumous ? (
-                <span className="inline-flex items-center rounded bg-[#C59B27]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#967213] dark:text-[#E0B84C]">
-                  추존
-                </span>
-              ) : null}
+                {isDeposed ? (
+                  <span className="inline-flex items-center rounded bg-[#8C2F39]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C2F39] dark:text-[#E8858F]">
+                    폐위
+                  </span>
+                ) : isPosthumous ? (
+                  <span className="inline-flex items-center rounded bg-[#C59B27]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#967213] dark:text-[#E0B84C]">
+                    추존
+                  </span>
+                ) : null}
 
-              {person.rank_badge ? (
-                <span className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-                  {person.rank_badge}
-                </span>
-              ) : null}
+                {person.rank_badge ? (
+                  <span className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                    {person.rank_badge}
+                  </span>
+                ) : null}
 
-              {isIllegitimateRoyal ? (
-                <span className="inline-flex items-center rounded bg-slate-500/12 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-                  서
+                {isIllegitimateRoyal ? (
+                  <span className="inline-flex items-center rounded bg-slate-500/12 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                    서
+                  </span>
+                ) : null}
+              </div>
+
+              {data.isReigningInTimeline ? (
+                <span className="inline-flex items-center gap-0.5 rounded bg-[#C59B27] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  재위
                 </span>
               ) : null}
             </div>
-
-            {data.isReigningInTimeline ? (
-              <span className="inline-flex items-center gap-0.5 rounded bg-[#C59B27] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                재위
-              </span>
-            ) : null}
-          </div>
+          ) : null}
 
           {/* Title / Name */}
           {isEditing ? (
