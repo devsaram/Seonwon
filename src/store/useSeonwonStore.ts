@@ -804,8 +804,25 @@ export const useSeonwonStore = create<SeonwonState>()(
         ).length;
 
         const unionId = generateId('u');
+        const nextRole: Person['role_type'] =
+          unionType === 'SECONDARY' ? 'CONCUBINE' : 'CONSORT';
+        const nextPersons = state.data.persons.map((p) => {
+          if (p.person_id !== secondaryId || p.role_type === 'MONARCH') {
+            return p;
+          }
+          return {
+            ...p,
+            role_type: nextRole,
+            rank_badge:
+              unionType === 'DIVORCED' && !p.rank_badge
+                ? '폐비'
+                : p.rank_badge,
+          };
+        });
+
         const nextData: SeonwonTreeData = touchData({
           ...state.data,
+          persons: nextPersons,
           unions: [
             ...state.data.unions,
             {
@@ -871,14 +888,79 @@ export const useSeonwonStore = create<SeonwonState>()(
       },
 
       updateUnion: (unionId, patch) => {
-        set((state) => ({
-          data: touchData({
-            ...state.data,
-            unions: state.data.unions.map((u) =>
-              u.union_id === unionId ? { ...u, ...patch } : u,
-            ),
-          }),
-        }));
+        set((state) => {
+          const targetUnion = state.data.unions.find(
+            (u) => u.union_id === unionId,
+          );
+          const nextUnions = state.data.unions.map((u) =>
+            u.union_id === unionId ? { ...u, ...patch } : u,
+          );
+
+          let nextPersons = state.data.persons;
+          if (targetUnion && patch.union_type) {
+            const pA = state.data.persons.find(
+              (p) => p.person_id === targetUnion.partner_a_id,
+            );
+            const pB = state.data.persons.find(
+              (p) => p.person_id === targetUnion.partner_b_id,
+            );
+            // Identify which partner is the consort/concubine side
+            let spouseId: string | null = null;
+            if (pA && pB) {
+              if (pA.role_type === 'MONARCH' && pB.role_type !== 'MONARCH') {
+                spouseId = pB.person_id;
+              } else if (
+                pB.role_type === 'MONARCH' &&
+                pA.role_type !== 'MONARCH'
+              ) {
+                spouseId = pA.person_id;
+              } else if (
+                (pA.role_type === 'CONSORT' || pA.role_type === 'CONCUBINE') &&
+                pB.role_type !== 'CONSORT' &&
+                pB.role_type !== 'CONCUBINE'
+              ) {
+                spouseId = pA.person_id;
+              } else if (pB.role_type !== 'MONARCH') {
+                spouseId = pB.person_id;
+              }
+            }
+
+            if (spouseId) {
+              const nextRole: Person['role_type'] =
+                patch.union_type === 'SECONDARY' ? 'CONCUBINE' : 'CONSORT';
+              nextPersons = state.data.persons.map((p) => {
+                if (p.person_id !== spouseId || p.role_type === 'MONARCH') {
+                  return p;
+                }
+                let nextBadge = p.rank_badge;
+                if (patch.union_type === 'DIVORCED' && !nextBadge) {
+                  nextBadge = '폐비';
+                } else if (
+                  patch.union_type === 'PRIMARY' &&
+                  nextBadge === '폐비'
+                ) {
+                  nextBadge = undefined;
+                } else if (patch.union_type === 'SECONDARY' && !nextBadge) {
+                  nextBadge = '빈';
+                } else if (
+                  patch.union_type === 'PRIMARY' &&
+                  nextBadge === '빈'
+                ) {
+                  nextBadge = undefined;
+                }
+                return { ...p, role_type: nextRole, rank_badge: nextBadge };
+              });
+            }
+          }
+
+          return {
+            data: touchData({
+              ...state.data,
+              persons: nextPersons,
+              unions: nextUnions,
+            }),
+          };
+        });
       },
 
       deleteUnion: (unionId) => {
