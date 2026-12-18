@@ -32,6 +32,7 @@ export function RightInspector() {
   const deletePerson = useSeonwonStore((s) => s.deletePerson);
   const addRelative = useSeonwonStore((s) => s.addRelative);
   const upsertReign = useSeonwonStore((s) => s.upsertReign);
+  const resetReignAutoOrder = useSeonwonStore((s) => s.resetReignAutoOrder);
   const removeReign = useSeonwonStore((s) => s.removeReign);
   const attachEventToPerson = useSeonwonStore((s) => s.attachEventToPerson);
   const createAndAttachEvent = useSeonwonStore((s) => s.createAndAttachEvent);
@@ -544,19 +545,40 @@ export function RightInspector() {
             <div className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-2.5">
               <div className="grid grid-cols-3 gap-2">
                 <label className="space-y-1">
-                  <span className="text-[10px] text-[var(--text-secondary)]">
-                    왕조 대수
+                  <span className="flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                    <span>왕조 대수</span>
+                    {reign.is_manual_order ? (
+                      <button
+                        type="button"
+                        onClick={() => resetReignAutoOrder(person.person_id)}
+                        title="임의 지정 해제 후 자동 대수로 복원"
+                        className="text-[9px] font-semibold text-[var(--accent-primary)] hover:underline"
+                      >
+                        자동 복원
+                      </button>
+                    ) : (
+                      <span className="text-[9px] text-[var(--accent-adoptive)]">
+                        자동
+                      </span>
+                    )}
                   </span>
                   <input
                     type="number"
                     value={reign.dynasty_order ?? ''}
-                    onChange={(e) =>
-                      upsertReign(person.person_id, {
-                        dynasty_order:
-                          e.target.value === '' ? undefined : Number(e.target.value),
-                      })
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        resetReignAutoOrder(person.person_id);
+                      } else {
+                        upsertReign(person.person_id, {
+                          dynasty_order: Number(val),
+                          is_manual_order: true,
+                        });
+                      }
+                    }}
+                    placeholder={
+                      reign.status === 'POSTHUMOUS' ? '추존' : '자동'
                     }
-                    placeholder="추존=빈칸"
                     className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 outline-none"
                   />
                 </label>

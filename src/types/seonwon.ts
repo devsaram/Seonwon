@@ -58,6 +58,7 @@ export interface Reign {
   reign_id: string;
   person_id: string;
   dynasty_order?: number; // 왕조 대수 (추존왕은 undefined)
+  is_manual_order?: boolean; // 사용자가 대수를 임의로 지정했는지 여부
   start_year?: number;
   end_year?: number;
   status: ReignStatus;

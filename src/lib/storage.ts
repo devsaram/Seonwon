@@ -447,6 +447,12 @@ export function validateImportedTree(raw: unknown): SeonwonTreeData {
         ) {
           pushReason(`reigns[${idx}]의 대수 또는 재위 연도는 숫자여야 합니다.`);
         }
+        if (
+          item.is_manual_order !== undefined &&
+          typeof item.is_manual_order !== 'boolean'
+        ) {
+          pushReason(`reigns[${idx}].is_manual_order는 불리언이어야 합니다.`);
+        }
       });
     }
   }

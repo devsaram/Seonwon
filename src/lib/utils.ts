@@ -111,3 +111,77 @@ export function isPersonAliveOrReigning(
 
   return { active: alive || reigning, reigning };
 }
+
+/**
+ * Automatically assigns sequential `dynasty_order` (1, 2, 3, ...) to non-posthumous reigns
+ * that are not manually overridden (`!is_manual_order`), sorted chronologically by
+ * start_year -> end_year -> birth_year -> existing order / insertion index.
+ * Preserves user-specified `is_manual_order` values and avoids number collisions with them.
+ */
+export function recalculateDynastyOrders(
+  reigns: Reign[],
+  persons: Person[],
+): Reign[] {
+  const personMap = new Map(persons.map((p) => [p.person_id, p]));
+  const reservedOrders = new Set<number>();
+
+  for (const r of reigns) {
+    if (r.is_manual_order && r.dynasty_order !== undefined) {
+      reservedOrders.add(r.dynasty_order);
+    }
+  }
+
+  const autoItems = reigns
+    .map((reign, index) => ({ reign, index }))
+    .filter(
+      ({ reign }) =>
+        !reign.is_manual_order && reign.status !== 'POSTHUMOUS',
+    );
+
+  autoItems.sort((a, b) => {
+    const aStart = a.reign.start_year;
+    const bStart = b.reign.start_year;
+    if (aStart !== undefined && bStart !== undefined && aStart !== bStart) {
+      return aStart - bStart;
+    }
+    if (aStart !== undefined && bStart === undefined) return -1;
+    if (aStart === undefined && bStart !== undefined) return 1;
+
+    const aEnd = a.reign.end_year;
+    const bEnd = b.reign.end_year;
+    if (aEnd !== undefined && bEnd !== undefined && aEnd !== bEnd) {
+      return aEnd - bEnd;
+    }
+
+    const aBirth = personMap.get(a.reign.person_id)?.birth_year;
+    const bBirth = personMap.get(b.reign.person_id)?.birth_year;
+    if (aBirth !== undefined && bBirth !== undefined && aBirth !== bBirth) {
+      return aBirth - bBirth;
+    }
+
+    const aOrd = a.reign.dynasty_order ?? Number.MAX_SAFE_INTEGER;
+    const bOrd = b.reign.dynasty_order ?? Number.MAX_SAFE_INTEGER;
+    if (aOrd !== bOrd) return aOrd - bOrd;
+
+    return a.index - b.index;
+  });
+
+  const assignedById = new Map<string, number>();
+  let nextOrder = 1;
+  for (const { reign } of autoItems) {
+    while (reservedOrders.has(nextOrder)) {
+      nextOrder++;
+    }
+    assignedById.set(reign.reign_id, nextOrder);
+    nextOrder++;
+  }
+
+  return reigns.map((r) => {
+    if (r.is_manual_order) return r;
+    if (r.status === 'POSTHUMOUS') {
+      return r.dynasty_order === undefined ? r : { ...r, dynasty_order: undefined };
+    }
+    const next = assignedById.get(r.reign_id);
+    return r.dynasty_order === next ? r : { ...r, dynasty_order: next };
+  });
+}
