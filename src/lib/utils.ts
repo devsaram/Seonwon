@@ -186,6 +186,90 @@ export function recalculateDynastyOrders(
   });
 }
 
+/**
+ * Synchronizes reign `dynasty_order`, `end_year` (to person's `death_year`),
+ * and `start_year` (to predecessor monarch's `end_year`) while preserving
+ * any user-modified manual overrides (`is_manual_order`, `is_manual_start_year`, `is_manual_end_year`).
+ */
+export function syncReignsMetadata(
+  reigns: Reign[],
+  persons: Person[],
+  prevReigns?: Reign[],
+  prevPersons?: Person[],
+): Reign[] {
+  const personMap = new Map(persons.map((p) => [p.person_id, p]));
+  const prevPersonMap = new Map(
+    (prevPersons ?? persons).map((p) => [p.person_id, p]),
+  );
+
+  // Build previous predecessor end_year lookup so we know if an unflagged legacy start_year was tracking its predecessor
+  const prevEndByOrder = new Map<number, number | undefined>();
+  for (const r of prevReigns ?? reigns) {
+    if (r.status !== 'POSTHUMOUS' && r.dynasty_order !== undefined) {
+      prevEndByOrder.set(r.dynasty_order, r.end_year);
+    }
+  }
+
+  // Step 1: Sync end_year to person's death_year for auto-synced non-posthumous reigns
+  const withEndYears = reigns.map((r) => {
+    if (r.status === 'POSTHUMOUS' || r.is_manual_end_year === true) {
+      return r;
+    }
+    const person = personMap.get(r.person_id);
+    const prevPerson = prevPersonMap.get(r.person_id);
+    if (!person) return r;
+
+    const shouldSyncEnd =
+      r.is_manual_end_year === false ||
+      r.end_year === undefined ||
+      (prevPerson?.death_year !== undefined &&
+        r.end_year === prevPerson.death_year);
+
+    if (shouldSyncEnd && person.death_year !== undefined) {
+      return r.end_year === person.death_year
+        ? r
+        : { ...r, end_year: person.death_year };
+    }
+    return r;
+  });
+
+  // Step 2: Recalculate dynasty_order (respecting manual orders)
+  const orderedReigns = recalculateDynastyOrders(withEndYears, persons);
+
+  // Step 3: Sort non-posthumous reigns by dynasty_order and cascade predecessor end_year -> successor start_year
+  const sortedNonPosthumous = [...orderedReigns]
+    .filter((r) => r.status !== 'POSTHUMOUS' && r.dynasty_order !== undefined)
+    .sort((a, b) => (a.dynasty_order ?? 0) - (b.dynasty_order ?? 0));
+
+  const nextStartById = new Map<string, number | undefined>();
+  for (let i = 0; i < sortedNonPosthumous.length; i++) {
+    const curr = sortedNonPosthumous[i];
+    if (curr.is_manual_start_year === true) continue;
+    const pred = i > 0 ? sortedNonPosthumous[i - 1] : undefined;
+    if (!pred || pred.end_year === undefined) continue;
+
+    const oldPredEnd =
+      curr.dynasty_order !== undefined
+        ? prevEndByOrder.get(curr.dynasty_order - 1)
+        : undefined;
+
+    const shouldSyncStart =
+      curr.is_manual_start_year === false ||
+      curr.start_year === undefined ||
+      (oldPredEnd !== undefined && curr.start_year === oldPredEnd);
+
+    if (shouldSyncStart) {
+      nextStartById.set(curr.reign_id, pred.end_year);
+    }
+  }
+
+  return orderedReigns.map((r) => {
+    if (!nextStartById.has(r.reign_id)) return r;
+    const syncedStart = nextStartById.get(r.reign_id);
+    return r.start_year === syncedStart ? r : { ...r, start_year: syncedStart };
+  });
+}
+
 export function sortEventsByYear(
   events: HistoricalEvent[],
 ): HistoricalEvent[] {

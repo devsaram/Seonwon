@@ -60,7 +60,9 @@ export interface Reign {
   dynasty_order?: number; // 왕조 대수 (추존왕은 undefined)
   is_manual_order?: boolean; // 사용자가 대수를 임의로 지정했는지 여부
   start_year?: number;
+  is_manual_start_year?: boolean; // 사용자가 즉위년을 임의로 지정했는지 여부
   end_year?: number;
+  is_manual_end_year?: boolean; // 사용자가 퇴위/승하년을 임의로 지정했는지 여부
   status: ReignStatus;
   succession_type: SuccessionType;
 }

@@ -33,6 +33,10 @@ export function RightInspector() {
   const addRelative = useSeonwonStore((s) => s.addRelative);
   const upsertReign = useSeonwonStore((s) => s.upsertReign);
   const resetReignAutoOrder = useSeonwonStore((s) => s.resetReignAutoOrder);
+  const resetReignAutoStartYear = useSeonwonStore(
+    (s) => s.resetReignAutoStartYear,
+  );
+  const resetReignAutoEndYear = useSeonwonStore((s) => s.resetReignAutoEndYear);
   const removeReign = useSeonwonStore((s) => s.removeReign);
   const attachEventToPerson = useSeonwonStore((s) => s.attachEventToPerson);
   const createAndAttachEvent = useSeonwonStore((s) => s.createAndAttachEvent);
@@ -584,34 +588,76 @@ export function RightInspector() {
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] text-[var(--text-secondary)]">
-                    즉위년
+                  <span className="flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                    <span>즉위년</span>
+                    {reign.is_manual_start_year ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          resetReignAutoStartYear(person.person_id)
+                        }
+                        title="선대왕 퇴위/승하년으로 자동 복원"
+                        className="text-[9px] font-semibold text-[var(--accent-primary)] hover:underline"
+                      >
+                        자동
+                      </button>
+                    ) : (
+                      <span className="text-[9px] text-[var(--accent-adoptive)]">
+                        자동
+                      </span>
+                    )}
                   </span>
                   <input
                     type="number"
                     value={reign.start_year ?? ''}
-                    onChange={(e) =>
-                      upsertReign(person.person_id, {
-                        start_year:
-                          e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        resetReignAutoStartYear(person.person_id);
+                      } else {
+                        upsertReign(person.person_id, {
+                          start_year: Number(val),
+                          is_manual_start_year: true,
+                        });
+                      }
+                    }}
+                    placeholder="선대 퇴위"
                     className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[10px] text-[var(--text-secondary)]">
-                    퇴위/승하년
+                  <span className="flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                    <span>퇴위/승하년</span>
+                    {reign.is_manual_end_year ? (
+                      <button
+                        type="button"
+                        onClick={() => resetReignAutoEndYear(person.person_id)}
+                        title="사망년으로 자동 복원"
+                        className="text-[9px] font-semibold text-[var(--accent-primary)] hover:underline"
+                      >
+                        자동
+                      </button>
+                    ) : (
+                      <span className="text-[9px] text-[var(--accent-adoptive)]">
+                        자동
+                      </span>
+                    )}
                   </span>
                   <input
                     type="number"
                     value={reign.end_year ?? ''}
-                    onChange={(e) =>
-                      upsertReign(person.person_id, {
-                        end_year:
-                          e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        resetReignAutoEndYear(person.person_id);
+                      } else {
+                        upsertReign(person.person_id, {
+                          end_year: Number(val),
+                          is_manual_end_year: true,
+                        });
+                      }
+                    }}
+                    placeholder="사망년"
                     className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 outline-none"
                   />
                 </label>

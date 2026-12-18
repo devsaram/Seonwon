@@ -448,10 +448,14 @@ export function validateImportedTree(raw: unknown): SeonwonTreeData {
           pushReason(`reigns[${idx}]의 대수 또는 재위 연도는 숫자여야 합니다.`);
         }
         if (
-          item.is_manual_order !== undefined &&
-          typeof item.is_manual_order !== 'boolean'
+          (item.is_manual_order !== undefined &&
+            typeof item.is_manual_order !== 'boolean') ||
+          (item.is_manual_start_year !== undefined &&
+            typeof item.is_manual_start_year !== 'boolean') ||
+          (item.is_manual_end_year !== undefined &&
+            typeof item.is_manual_end_year !== 'boolean')
         ) {
-          pushReason(`reigns[${idx}].is_manual_order는 불리언이어야 합니다.`);
+          pushReason(`reigns[${idx}]의 수동 지정 플래그는 불리언이어야 합니다.`);
         }
       });
     }

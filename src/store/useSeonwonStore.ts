@@ -13,8 +13,8 @@ import {
 } from '@/lib/storage';
 import {
   generateId,
-  recalculateDynastyOrders,
   sortEventsByYear,
+  syncReignsMetadata,
 } from '@/lib/utils';
 import type {
   AppMode,
@@ -131,6 +131,8 @@ interface SeonwonState {
   // Reign & Events CRUD
   upsertReign: (personId: string, patch: Partial<Reign>) => void;
   resetReignAutoOrder: (personId: string) => void;
+  resetReignAutoStartYear: (personId: string) => void;
+  resetReignAutoEndYear: (personId: string) => void;
   removeReign: (personId: string) => void;
   attachEventToPerson: (personId: string, eventId: string, roleNote?: string) => void;
   createAndAttachEvent: (personId: string, eventName: string, eventYear?: number) => void;
@@ -472,14 +474,28 @@ export const useSeonwonStore = create<SeonwonState>()(
       setImportError: (err) => set({ importError: err }),
 
       updatePerson: (personId, patch) => {
-        set((state) => ({
-          data: touchData({
-            ...state.data,
-            persons: state.data.persons.map((p) =>
-              p.person_id === personId ? { ...p, ...patch } : p,
-            ),
-          }),
-        }));
+        set((state) => {
+          const nextPersons = state.data.persons.map((p) =>
+            p.person_id === personId ? { ...p, ...patch } : p,
+          );
+          const needsReignSync =
+            'death_year' in patch || 'birth_year' in patch;
+          const nextReigns = needsReignSync
+            ? syncReignsMetadata(
+                state.data.reigns,
+                nextPersons,
+                state.data.reigns,
+                state.data.persons,
+              )
+            : state.data.reigns;
+          return {
+            data: touchData({
+              ...state.data,
+              persons: nextPersons,
+              reigns: nextReigns,
+            }),
+          };
+        });
       },
 
       updatePersonPosition: (personId, x, y) => {
@@ -539,9 +555,11 @@ export const useSeonwonStore = create<SeonwonState>()(
               parentages: state.data.parentages.filter(
                 (pa) => pa.parent_id !== personId && pa.child_id !== personId,
               ),
-              reigns: recalculateDynastyOrders(
+              reigns: syncReignsMetadata(
                 state.data.reigns.filter((r) => r.person_id !== personId),
                 nextPersons,
+                state.data.reigns,
+                state.data.persons,
               ),
               events: nextEvents,
               person_events: nextPersonEvents,
@@ -917,6 +935,8 @@ export const useSeonwonStore = create<SeonwonState>()(
                   person_id: personId,
                   status: 'NORMAL' as const,
                   succession_type: 'DIRECT' as const,
+                  is_manual_start_year: false,
+                  is_manual_end_year: false,
                   ...patch,
                 },
               ];
@@ -928,7 +948,12 @@ export const useSeonwonStore = create<SeonwonState>()(
               : p,
           );
 
-          const nextReigns = recalculateDynastyOrders(rawReigns, nextPersons);
+          const nextReigns = syncReignsMetadata(
+            rawReigns,
+            nextPersons,
+            state.data.reigns,
+            state.data.persons,
+          );
 
           return {
             data: touchData({
@@ -947,8 +972,54 @@ export const useSeonwonStore = create<SeonwonState>()(
               ? { ...r, is_manual_order: false, dynasty_order: undefined }
               : r,
           );
-          const nextReigns = recalculateDynastyOrders(
+          const nextReigns = syncReignsMetadata(
             cleared,
+            state.data.persons,
+            state.data.reigns,
+            state.data.persons,
+          );
+          return {
+            data: touchData({
+              ...state.data,
+              reigns: nextReigns,
+            }),
+          };
+        });
+      },
+
+      resetReignAutoStartYear: (personId) => {
+        set((state) => {
+          const cleared = state.data.reigns.map((r) =>
+            r.person_id === personId
+              ? { ...r, is_manual_start_year: false, start_year: undefined }
+              : r,
+          );
+          const nextReigns = syncReignsMetadata(
+            cleared,
+            state.data.persons,
+            state.data.reigns,
+            state.data.persons,
+          );
+          return {
+            data: touchData({
+              ...state.data,
+              reigns: nextReigns,
+            }),
+          };
+        });
+      },
+
+      resetReignAutoEndYear: (personId) => {
+        set((state) => {
+          const cleared = state.data.reigns.map((r) =>
+            r.person_id === personId
+              ? { ...r, is_manual_end_year: false, end_year: undefined }
+              : r,
+          );
+          const nextReigns = syncReignsMetadata(
+            cleared,
+            state.data.persons,
+            state.data.reigns,
             state.data.persons,
           );
           return {
@@ -968,7 +1039,12 @@ export const useSeonwonStore = create<SeonwonState>()(
           return {
             data: touchData({
               ...state.data,
-              reigns: recalculateDynastyOrders(remaining, state.data.persons),
+              reigns: syncReignsMetadata(
+                remaining,
+                state.data.persons,
+                state.data.reigns,
+                state.data.persons,
+              ),
             }),
           };
         });
