@@ -25,7 +25,7 @@ import {
   createJoseonFullTemplate,
 } from '@/data/joseonTemplate';
 import { importTreeFromFile, SeonwonValidationError } from '@/lib/storage';
-import { formatYear } from '@/lib/utils';
+import { formatYear, sortEventsByYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type { SeonwonTreeData } from '@/types/seonwon';
 
@@ -385,7 +385,7 @@ export function HomeScreen() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                        {rec.data.events.slice(0, 4).map((ev) => (
+                        {sortEventsByYear(rec.data.events).slice(0, 4).map((ev) => (
                           <span
                             key={ev.event_id}
                             className="inline-flex items-center rounded bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-[var(--text-secondary)]"

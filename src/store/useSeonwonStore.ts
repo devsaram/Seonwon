@@ -11,7 +11,11 @@ import {
   setActiveTreeId,
   type StoredTreeRecord,
 } from '@/lib/storage';
-import { generateId, recalculateDynastyOrders } from '@/lib/utils';
+import {
+  generateId,
+  recalculateDynastyOrders,
+  sortEventsByYear,
+} from '@/lib/utils';
 import type {
   AppMode,
   HistoricalEvent,
@@ -131,6 +135,8 @@ interface SeonwonState {
   attachEventToPerson: (personId: string, eventId: string, roleNote?: string) => void;
   createAndAttachEvent: (personId: string, eventName: string, eventYear?: number) => void;
   detachEventFromPerson: (personId: string, eventId: string) => void;
+  deleteEvents: (eventIds: string[]) => void;
+  clearAllEvents: () => void;
 
   // Quiz Actions
   startQuiz: (config: QuizConfig, overrideTargetIds?: string[]) => void;
@@ -165,6 +171,14 @@ function touchData(data: SeonwonTreeData): SeonwonTreeData {
       updated_at: new Date().toISOString(),
     },
   };
+}
+
+function pruneUnusedEvents(
+  events: HistoricalEvent[],
+  personEvents: SeonwonTreeData['person_events'],
+): HistoricalEvent[] {
+  const usedIds = new Set(personEvents.map((pe) => pe.event_id));
+  return events.filter((ev) => usedIds.has(ev.event_id));
 }
 
 function healStaleJoseonLayoutIfNeeded(data: SeonwonTreeData): {
@@ -496,28 +510,47 @@ export const useSeonwonStore = create<SeonwonState>()(
       },
 
       deletePerson: (personId) => {
-        set((state) => ({
-          selectedPersonId:
-            state.selectedPersonId === personId ? null : state.selectedPersonId,
-          data: touchData({
-            ...state.data,
-            persons: state.data.persons.filter((p) => p.person_id !== personId),
-            unions: state.data.unions.filter(
-              (u) => u.partner_a_id !== personId && u.partner_b_id !== personId,
-            ),
-            parentages: state.data.parentages.filter(
-              (pa) => pa.parent_id !== personId && pa.child_id !== personId,
-            ),
-            reigns: recalculateDynastyOrders(
-              state.data.reigns.filter((r) => r.person_id !== personId),
-              state.data.persons.filter((p) => p.person_id !== personId),
-            ),
-            person_events: state.data.person_events.filter(
-              (pe) => pe.person_id !== personId,
-            ),
-            quiz_logs: state.data.quiz_logs.filter((ql) => ql.person_id !== personId),
-          }),
-        }));
+        set((state) => {
+          const nextPersons = state.data.persons.filter(
+            (p) => p.person_id !== personId,
+          );
+          const nextPersonEvents = state.data.person_events.filter(
+            (pe) => pe.person_id !== personId,
+          );
+          const nextEvents = pruneUnusedEvents(
+            state.data.events,
+            nextPersonEvents,
+          );
+          const remainingEventIds = new Set(nextEvents.map((e) => e.event_id));
+
+          return {
+            selectedPersonId:
+              state.selectedPersonId === personId ? null : state.selectedPersonId,
+            selectedEventId:
+              state.selectedEventId && !remainingEventIds.has(state.selectedEventId)
+                ? null
+                : state.selectedEventId,
+            data: touchData({
+              ...state.data,
+              persons: nextPersons,
+              unions: state.data.unions.filter(
+                (u) => u.partner_a_id !== personId && u.partner_b_id !== personId,
+              ),
+              parentages: state.data.parentages.filter(
+                (pa) => pa.parent_id !== personId && pa.child_id !== personId,
+              ),
+              reigns: recalculateDynastyOrders(
+                state.data.reigns.filter((r) => r.person_id !== personId),
+                nextPersons,
+              ),
+              events: nextEvents,
+              person_events: nextPersonEvents,
+              quiz_logs: state.data.quiz_logs.filter(
+                (ql) => ql.person_id !== personId,
+              ),
+            }),
+          };
+        });
       },
 
       addRelative: (sourceId, kind, explicitUnionId) => {
@@ -969,10 +1002,10 @@ export const useSeonwonStore = create<SeonwonState>()(
           const eventId = existing ? existing.event_id : generateId('ev');
           const nextEvents: HistoricalEvent[] = existing
             ? state.data.events
-            : [
+            : sortEventsByYear([
                 ...state.data.events,
                 { event_id: eventId, event_name: trimmed, event_year: eventYear },
-              ];
+              ]);
           const alreadyLinked = state.data.person_events.some(
             (pe) => pe.person_id === personId && pe.event_id === eventId,
           );
@@ -991,12 +1024,55 @@ export const useSeonwonStore = create<SeonwonState>()(
       },
 
       detachEventFromPerson: (personId, eventId) => {
+        set((state) => {
+          const nextPersonEvents = state.data.person_events.filter(
+            (pe) => !(pe.person_id === personId && pe.event_id === eventId),
+          );
+          const nextEvents = pruneUnusedEvents(
+            state.data.events,
+            nextPersonEvents,
+          );
+          const stillExists = nextEvents.some((ev) => ev.event_id === eventId);
+
+          return {
+            selectedEventId:
+              state.selectedEventId === eventId && !stillExists
+                ? null
+                : state.selectedEventId,
+            data: touchData({
+              ...state.data,
+              events: nextEvents,
+              person_events: nextPersonEvents,
+            }),
+          };
+        });
+      },
+
+      deleteEvents: (eventIds) => {
+        if (eventIds.length === 0) return;
+        const removeSet = new Set(eventIds);
         set((state) => ({
+          selectedEventId:
+            state.selectedEventId && removeSet.has(state.selectedEventId)
+              ? null
+              : state.selectedEventId,
           data: touchData({
             ...state.data,
+            events: state.data.events.filter((ev) => !removeSet.has(ev.event_id)),
             person_events: state.data.person_events.filter(
-              (pe) => !(pe.person_id === personId && pe.event_id === eventId),
+              (pe) => !removeSet.has(pe.event_id),
             ),
+          }),
+        }));
+      },
+
+      clearAllEvents: () => {
+        set((state) => ({
+          selectedEventId: null,
+          data: touchData({
+            ...state.data,
+            events: [],
+            person_events: [],
           }),
         }));
       },

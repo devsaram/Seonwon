@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useState } from 'react';
-import { formatYear } from '@/lib/utils';
+import { formatYear, sortEventsByYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type {
   LegitimacyType,
@@ -321,8 +321,9 @@ export function RightInspector() {
       .filter((pe) => pe.person_id === person.person_id)
       .map((pe) => pe.event_id),
   );
-  const linkedEvents = data.events.filter((ev) => linkedEventIds.has(ev.event_id));
-  const unlinkedEvents = data.events.filter((ev) => !linkedEventIds.has(ev.event_id));
+  const sortedEvents = sortEventsByYear(data.events);
+  const linkedEvents = sortedEvents.filter((ev) => linkedEventIds.has(ev.event_id));
+  const unlinkedEvents = sortedEvents.filter((ev) => !linkedEventIds.has(ev.event_id));
 
   return (
     <aside className="relative z-20 flex h-full w-[320px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]">

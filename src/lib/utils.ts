@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import type { Parentage, Person, Reign } from '@/types/seonwon';
+import type { HistoricalEvent, Parentage, Person, Reign } from '@/types/seonwon';
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -183,5 +183,20 @@ export function recalculateDynastyOrders(
     }
     const next = assignedById.get(r.reign_id);
     return r.dynasty_order === next ? r : { ...r, dynasty_order: next };
+  });
+}
+
+export function sortEventsByYear(
+  events: HistoricalEvent[],
+): HistoricalEvent[] {
+  return [...events].sort((a, b) => {
+    const aHas = a.event_year !== undefined;
+    const bHas = b.event_year !== undefined;
+    if (aHas && bHas && a.event_year !== b.event_year) {
+      return a.event_year! - b.event_year!;
+    }
+    if (aHas && !bHas) return -1;
+    if (!aHas && bHas) return 1;
+    return a.event_name.localeCompare(b.event_name, 'ko-KR');
   });
 }

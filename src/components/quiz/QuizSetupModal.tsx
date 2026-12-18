@@ -2,7 +2,7 @@
 
 import { GraduationCap, Play, X } from 'lucide-react';
 import React, { useState } from 'react';
-import { cn, formatYear } from '@/lib/utils';
+import { cn, formatYear, sortEventsByYear } from '@/lib/utils';
 import { useSeonwonStore } from '@/store/useSeonwonStore';
 import type {
   QuizInputMode,
@@ -24,12 +24,14 @@ export function QuizSetupModal() {
   const exitQuiz = useSeonwonStore((s) => s.exitQuiz);
   const setQuizSetupOpen = useSeonwonStore((s) => s.setQuizSetupOpen);
 
+  const sortedEvents = sortEventsByYear(data.events);
+
   const [maskedFields, setMaskedFields] = useState<QuizMaskField[]>(
     quiz.config.maskedFields.length > 0 ? quiz.config.maskedFields : ['name'],
   );
   const [scope, setScope] = useState<QuizScope>(quiz.config.scope);
   const [eventId, setEventId] = useState<string>(
-    quiz.config.eventId ?? data.events[0]?.event_id ?? '',
+    quiz.config.eventId ?? sortedEvents[0]?.event_id ?? '',
   );
   const [inputMode, setInputMode] = useState<QuizInputMode>(
     quiz.config.inputMode,
@@ -152,7 +154,7 @@ export function QuizSetupModal() {
                 onChange={(e) => setEventId(e.target.value)}
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs outline-none focus:border-[var(--accent-primary)]"
               >
-                {data.events.map((ev) => (
+                {sortedEvents.map((ev) => (
                   <option key={ev.event_id} value={ev.event_id}>
                     #{ev.event_name}
                     {ev.event_year !== undefined ? ` (${formatYear(ev.event_year)})` : ''}

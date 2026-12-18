@@ -1,6 +1,10 @@
 import type { Edge, Node } from '@xyflow/react';
 import { computeGenealogyLayout, getNodeDimensions } from '@/lib/layout';
-import { getLineageSets, isPersonAliveOrReigning } from '@/lib/utils';
+import {
+  getLineageSets,
+  isPersonAliveOrReigning,
+  sortEventsByYear,
+} from '@/lib/utils';
 import type {
   AppMode,
   HistoricalEvent,
@@ -153,7 +157,7 @@ export function transformTreeToFlow(
   for (const p of data.persons) {
     if (!visiblePersonIds.has(p.person_id)) continue;
     const reign = reignByPerson.get(p.person_id);
-    const pEvents = eventsByPerson.get(p.person_id) ?? [];
+    const pEvents = sortEventsByYear(eventsByPerson.get(p.person_id) ?? []);
     const unionsForPerson = unionsByPrimary.get(p.person_id) ?? [];
     const collapsedCount = unionsForPerson.filter((u) => u.is_collapsed).length;
 
