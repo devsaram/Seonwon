@@ -218,10 +218,10 @@ export function HomeScreen() {
                 </p>
               </div>
             </div>
-            <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-              다처제, 양자, 방계 승계 등 복잡한 왕조 계보를 직관적인 관계선으로
-              시각화하고, 연대기 타임라인과 블라인드 퀴즈로 역사 흐름을 학습하는
-              로컬 우선 인터랙티브 왕조 가계도 스튜디오입니다.
+            <p className="max-w-2xl break-keep text-sm leading-relaxed text-[var(--text-secondary)]">
+              다처제, 양자, 방계 승계 등 복잡한 왕조 계보를 직관적인 관계선으로 시각화하고,
+              <br className="hidden sm:inline" />{' '}
+              연대기 타임라인과 블라인드 퀴즈로 역사 흐름을 학습하는 로컬 우선 인터랙티브 왕조 가계도 스튜디오입니다.
             </p>
           </div>
 
