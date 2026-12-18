@@ -293,6 +293,9 @@ export function GenealogyCanvas() {
             if (d.reign?.status === 'DEPOSED') return '#8C2F39';
             if (d.person.role_type === 'MONARCH') return '#C59B27';
             if (d.person.role_type === 'CONSORT') return '#7A2E4D';
+            if (d.person.role_type === 'ROYAL' && d.person.gender === 'F') {
+              return '#B5536E';
+            }
             return '#1E3A5F';
           }}
           maskColor={
@@ -405,6 +408,14 @@ export function GenealogyCanvas() {
               <div className="flex items-center gap-1.5">
                 <span className="h-3 w-4 rounded border border-[#9AA3AF]" />
                 <span>후궁 (측실)</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-3 w-4 rounded-sm border-[1.5px] border-[#1E3A5F] bg-[#F7FAFD]" />
+                <span>왕족 (남 ♂)</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-3 w-4 rounded-full border-[1.5px] border-[#B5536E] bg-[#FDF7F8]" />
+                <span>왕족 (여 ♀)</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="h-3 w-4 rounded border border-dashed border-slate-500" />

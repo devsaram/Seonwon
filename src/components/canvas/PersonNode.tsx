@@ -117,6 +117,8 @@ function PersonNodeInner({
   const isConsort = person.role_type === 'CONSORT';
   const isConcubine = person.role_type === 'CONCUBINE';
   const isRoyal = person.role_type === 'ROYAL';
+  const isRoyalMale = isRoyal && person.gender === 'M';
+  const isRoyalFemale = isRoyal && person.gender === 'F';
   const isIllegitimateRoyal = isRoyal && data.isIllegitimateChild;
 
   const hasHeaderContent =
@@ -134,16 +136,22 @@ function PersonNodeInner({
   const isPlainTagless =
     !hasHeaderContent && events.length === 0 && !isQuizActive;
 
-  // Dimensions & visual rules per Section 4.1
+  // Dimensions & visual rules per Section 4.1 (with M/F distinction for ROYAL)
+  const royalRadius = isRoyalFemale
+    ? 'rounded-2xl'
+    : isRoyalMale
+      ? 'rounded-lg'
+      : 'rounded-xl';
+
   const sizeClass = isMonarch
     ? 'w-[224px] min-h-[104px] rounded-md'
     : isConcubine || isIllegitimateRoyal
       ? isPlainTagless
-        ? 'w-[172px] rounded-xl'
-        : 'w-[172px] min-h-[78px] rounded-xl'
+        ? `w-[172px] ${isRoyal ? royalRadius : 'rounded-xl'}`
+        : `w-[172px] min-h-[78px] ${isRoyal ? royalRadius : 'rounded-xl'}`
       : isPlainTagless
-        ? 'w-[192px] rounded-xl'
-        : 'w-[192px] min-h-[84px] rounded-xl';
+        ? `w-[192px] ${isRoyal ? royalRadius : 'rounded-xl'}`
+        : `w-[192px] min-h-[84px] ${isRoyal ? royalRadius : 'rounded-xl'}`;
 
   const styleClass = isDeposed
     ? 'border-2 border-dashed border-[#8C2F39] dark:border-[#C44D5A] bg-[var(--deposed-bg)]'
@@ -155,9 +163,17 @@ function PersonNodeInner({
           ? 'border-[1.5px] border-[#7A2E4D] dark:border-[#C77294] bg-[var(--bg-surface)]'
           : isConcubine
             ? 'border border-[#9AA3AF] dark:border-[#556070] bg-[var(--bg-surface)]'
-            : isIllegitimateRoyal
-              ? 'border border-dashed border-[#64748B] dark:border-[#6B7C93] bg-[var(--bg-surface)]'
-              : 'border-[1.5px] border-[#1E3A5F] dark:border-[#5887C6] bg-[var(--bg-surface)]';
+            : isRoyalFemale
+              ? isIllegitimateRoyal
+                ? 'border border-dashed border-[#B5536E] dark:border-[#DF88A1] bg-[#FDF7F8] dark:bg-[#271C21]'
+                : 'border-[1.5px] border-[#B5536E] dark:border-[#DF88A1] bg-[#FDF7F8] dark:bg-[#271C21]'
+              : isRoyalMale
+                ? isIllegitimateRoyal
+                  ? 'border border-dashed border-[#4B6B94] dark:border-[#6B8FB8] bg-[#F7FAFD] dark:bg-[#19222E]'
+                  : 'border-[1.5px] border-[#1E3A5F] dark:border-[#5887C6] bg-[#F7FAFD] dark:bg-[#19222E]'
+                : isIllegitimateRoyal
+                  ? 'border border-dashed border-[#64748B] dark:border-[#6B7C93] bg-[var(--bg-surface)]'
+                  : 'border-[1.5px] border-[#64748B] dark:border-[#7B8B9E] bg-[var(--bg-surface)]';
 
   const isRevealed = isQuizActive ? Boolean(quiz.revealedByPerson[id]) : true;
   const maskName =
@@ -329,13 +345,30 @@ function PersonNodeInner({
               ? ? ?
             </div>
           ) : (
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-serif-kr text-[15px] font-bold leading-snug tracking-tight truncate">
-                {person.name_title}
-              </span>
-              {person.name_given ? (
-                <span className="text-[11px] text-[var(--text-secondary)] truncate">
-                  {person.name_given}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="font-serif-kr text-[15px] font-bold leading-snug tracking-tight truncate">
+                  {person.name_title}
+                </span>
+                {person.name_given ? (
+                  <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                    {person.name_given}
+                  </span>
+                ) : null}
+              </div>
+              {isRoyalMale ? (
+                <span
+                  title="남성 왕족"
+                  className="shrink-0 text-[11px] font-bold text-[#1E3A5F]/75 dark:text-[#5887C6]"
+                >
+                  ♂
+                </span>
+              ) : isRoyalFemale ? (
+                <span
+                  title="여성 왕족"
+                  className="shrink-0 text-[11px] font-bold text-[#B5536E] dark:text-[#DF88A1]"
+                >
+                  ♀
                 </span>
               ) : null}
             </div>
